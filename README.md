@@ -15,6 +15,12 @@
 
 ---
 
+## 🌐 Live demo
+
+**[doclos-frontend.onrender.com](https://doclos-frontend.onrender.com)** — register an isolated account and load the synthetic (no-PII) sample in-product to see the full extraction pipeline.
+
+> The services run on Render's free tier and sleep when idle — the **first load can take up to a minute** while the instance wakes. Requests after that are fast.
+
 ## What it does
 
 Doclos is a SaaS platform that automates business document processing for small businesses. Upload a PDF invoice, contract, offer, or delivery note — the AI pipeline extracts key data (dates, amounts, parties, line items) and stores it in a structured, searchable format.
