@@ -249,7 +249,7 @@ The following are intentionally outside the MVP:
 3. Cloud-OCR fallback for difficult handwriting or very poor scans
 
 Account-wide deletion (`DELETE /api/v1/account`) is implemented and covered
-by the smoke journey — see `docs/DEMO_DELETE_AUDIT.md`.
+by the smoke journey — see `docs/archive/DEMO_DELETE_AUDIT.md`.
 
 ## Demo privacy, retention & imprint (placeholders)
 

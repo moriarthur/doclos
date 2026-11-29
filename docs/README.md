@@ -27,8 +27,8 @@ documents are added, closed, or archived.
 
 Open / current (keep in `docs/` until closed):
 
-- [`DEMO_DELETE_AUDIT.md`](./DEMO_DELETE_AUDIT.md) — DD-1…DD-6, delete-path
-  findings; DD-5 (Low, smoke script) still open.
+- none — no audit checklist is open right now; start a fresh document for
+  any new round (audit-first: record findings before fixing).
 
 Closed (kept for reference in `docs/archive/` — do not append; start a fresh
 checklist document for any new audit round):
@@ -37,6 +37,10 @@ checklist document for any new audit round):
   (closed 2026-10-11).
 - [`archive/PUBLIC_DEMO_AUDIT.md`](./archive/PUBLIC_DEMO_AUDIT.md) —
   2026-10 public-demo hardening audit & plan (wave merged 2026-10-15).
+- [`archive/DEMO_DELETE_AUDIT.md`](./archive/DEMO_DELETE_AUDIT.md) — DD-1…DD-6,
+  delete-path findings (closed 2026-11-28).
+- [`archive/MVP_FOLLOWUP_AUDIT.md`](./archive/MVP_FOLLOWUP_AUDIT.md) — MF-1/MF-2,
+  follow-up wave (closed 2026-11-28, PR #13).
 
 Related measurement ledger:
 

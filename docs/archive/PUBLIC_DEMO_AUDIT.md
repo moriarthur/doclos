@@ -4,7 +4,7 @@
 > implemented and merged (branch `feat/public-demo-hardening`, 2026-10-15),
 > and the deployed smoke passed on 2026-11-06 — see
 > `docs/NEXT_SESSION_TODO.md`. Follow-up delete-path findings live in
-> `docs/DEMO_DELETE_AUDIT.md` (DD-1…DD-6; DD-5 still open). Kept for
+> `docs/archive/DEMO_DELETE_AUDIT.md` (DD-1…DD-6; DD-5 still open). Kept for
 > reference in `docs/archive/` — do not append new findings here; start a
 > fresh checklist document (doc map: `docs/README.md`).
 

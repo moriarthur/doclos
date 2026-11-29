@@ -1,5 +1,10 @@
 # Deployed Demo — Delete 500 Findings (DD)
 
+> **CLOSED (historical, 2026-11-28):** every DD finding is fixed; the wave
+> has no open findings left (closure recorded in `docs/NEXT_SESSION_TODO.md`).
+> Kept for reference in `docs/archive/` — do not append; start a fresh
+> checklist document for any new audit round (doc map: `docs/README.md`).
+
 > Branch: `feat/public-demo-hardening` · Date: 2026-10-29
 > Trigger: on the deployed demo, `DELETE /api/v1/demo/sample` (Reset sample)
 > and the normal document delete button both returned `Internal Server Error`

@@ -73,7 +73,7 @@
   read (presigned + streamed) and write (fresh-account upload), `/readyz`
   all-ok. Upstash Redis deliberately skipped (never leaked).
 - Public demo hardening merged into `main`; PRs #1–#14 all merged.
-  The MF wave (2026-11-28, `docs/MVP_FOLLOWUP_AUDIT.md`) is closed:
+  The MF wave (2026-11-28, `docs/archive/MVP_FOLLOWUP_AUDIT.md`) is closed:
   MF-1 — the duplicate-registration race returns the uniform PD-A4 body
   instead of 500 (4b68990); MF-2 — the scheduled uptime smoke
   (`.github/workflows/uptime.yml`) is live on `main`, first
@@ -213,7 +213,7 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
 ## Open findings (reported, not fixed — audit-first)
 
 - ~~DD-5 (Low, `scripts/smoke-demo.mjs`)~~ — FIXED 2026-11-28 (`032e6a5`,
-  merged in `e95da1e`); see `docs/DEMO_DELETE_AUDIT.md`. The DD wave has no
+  merged in `e95da1e`); see `docs/archive/DEMO_DELETE_AUDIT.md`. The DD wave has no
   open findings left.
 
 ## Next session
