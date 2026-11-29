@@ -16,6 +16,20 @@
   to confirm the recurring path.
 - **Extraction display finding FIXED (2026-11-28, `bf62bd1`, main
 
+- **Retention sweep observability FIXED (2026-11-29).** Production logs
+  (17:01–17:10 UTC window) showed the sweep armed at every boot
+  (`Demo retention enabled` — `DEMO_RETENTION_DAYS` valid) but never
+  speaking: `sweep()` logged only when it purged ≥1 account, so a
+  zero-purge run was indistinguishable from a missed tick. The 17:06 UTC
+  boot-sweep ran silent → nothing eligible (most plausibly: the accounts
+  from the 2026-11-06 smoke crossed the 14-day cutoff on 2026-11-20,
+  during the Supabase downtime, and were purged by the first healthy
+  boot sweeps on 2026-11-28 — inference, not observed). Compounding it,
+  EVERY push to `main` redeploys the backend and resets the 24h
+  `setInterval`, so the recurring tick rarely fires at all. The sweep now
+  logs every completed run (`Retention sweep: N eligible, M purged`).
+  Verifying the recurring path takes a ≥24h deploy freeze: one sweep
+  line ~60 s after this deploy's boot, the next ~24 h later.
 - **Extraction display finding FIXED (2026-11-28, `bf62bd1`, main
   `e95da1e`; merged without codex/PR by lead decision — CI runs on the
   main push too).** Root cause: `GET /documents/:id` renamed the item's
@@ -214,11 +228,14 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       real cold-start fix).
 - [ ] TODO-1 (deferred, not planned): no "forgot password" path on the
       login form — needs an email-sending infrastructure decision first.
-- [ ] Retention sweep: the first post-startup run is confirmed (2026-11-10,
-      purged 10 inactive accounts) — capture a recurring-interval or
-      later cold-boot run to verify the periodic path too. With the uptime
-      pings keeping the backend awake this should now fire on the 24-hour
-      interval; check the logs after a day of uptime.
+- [ ] Retention sweep recurring path: boot-sweeps observed running in
+      production (2026-11-29); zero-purge runs are logged too now
+      (`Retention sweep: N eligible, M purged`). To verify the 24h
+      interval tick: freeze `main` for ≥24 h after the 2026-11-29
+      deploy, then look for two sweep lines ~24 h apart in the Render
+      backend logs — every push redeploys the backend and resets the
+      interval timer. (First post-startup purge run remains 2026-11-10,
+      10 accounts.)
 - [x] DD-5 fixed (2026-11-28, `032e6a5`) — labeled `readJson()` helper in
       the smoke script.
 - [ ] Decide whether to add a custom domain.
