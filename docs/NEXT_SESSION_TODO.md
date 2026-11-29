@@ -1,6 +1,20 @@
 # Next Session TODO
 
-## Current state (updated 2026-11-28, evening: extraction display + DD-5 fixed, keep-alive decided)
+## Current state (updated 2026-11-29: uptime workflow frontend retry fixed, scheduled runs were all failing)
+
+- **Uptime workflow frontend step FIXED (2026-11-29, `c6d1c47`).** Every
+  scheduled run was dying at the single-attempt frontend ping: runs land
+  hours apart (GitHub's cron scheduler delays the 30-minute schedule), so
+  the Render Free frontend is always spun down and its deep cold start
+  (~50 s measured live) outlived `--max-time 60` — 5/5 scheduled runs
+  failed on 2026-11-28/29. Worse, the backend liveness/readiness steps
+  never fired at all, losing the Postgres keep-alive that prevents the
+  Supabase auto-pause (the 2026-11-10 → 2026-11-28 incident). The step now
+  retries like the backend steps (3 attempts, `--max-time 120`, 30 s
+  backoff); verified green via `workflow_dispatch` (run 46287166408,
+  1m18s, frontend cold start absorbed). Watch the next scheduled run(s)
+  to confirm the recurring path.
+- **Extraction display finding FIXED (2026-11-28, `bf62bd1`, main
 
 - **Extraction display finding FIXED (2026-11-28, `bf62bd1`, main
   `e95da1e`; merged without codex/PR by lead decision — CI runs on the
@@ -190,10 +204,10 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
 
 ## Next session
 
-- [ ] **Extraction display acceptance (fix merged, deploy check pending):**
-      the key-mismatch fix (`bf62bd1`) is on `main` (`e95da1e`); after the
-      Render deploy, load a fresh synthetic sample and confirm the line
-      item renders `960,00` and the unit `Std.`.
+- [x] **Extraction display acceptance CONFIRMED (2026-11-28, user-verified
+      on the deployed demo):** the key-mismatch fix (`bf62bd1`) renders
+      `960,00` / `Std.` correctly — see the Current state block; the
+      checkbox here was stale.
 - [x] **Keep-alive (decided 2026-11-28): stay as is** — see the Current
       state block for the instance-hours math (750 h ≈ one always-awake
       service; external pinger rejected; the Starter upgrade remains the
@@ -225,6 +239,10 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
 
 ## Known behavior
 
+- GitHub's cron scheduler delays the Uptime workflow's 30-minute schedule
+  to hours apart; each run therefore hits cold services by design. Since
+  `c6d1c47` (2026-11-29) the frontend step retries and the run reaches the
+  backend pings, which double as the Postgres keep-alive.
 - Render Free services sleep after inactivity; the first request can be slow.
 - The Supabase free-tier project auto-pauses after ~a week of inactivity —
   the pooler then answers `tenant/user not found` and the backend
