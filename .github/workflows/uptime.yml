@@ -20,16 +20,27 @@ jobs:
     steps:
       - name: Frontend
         # The middleware 307-redirects anonymous visitors from / to /login,
-        # so follow redirects and assert the final 200 + page title. Single
-        # attempt: once warm this answers fast; the frontend is also a
-        # Render Free service, so a cold start can occasionally fail this
-        # step on its own (kept simple — the backend retries cover the
-        # wake-up case that matters most).
+        # so follow redirects and assert the final 200 + page title. The
+        # frontend is also a Render Free service, and scheduled runs land
+        # hours apart, so the first hit is a deep cold start that measured
+        # ~50 s awake and timed out at 60 s more than once (every scheduled
+        # run failed 2026-11-28/29). Retry like the backend steps — the hit
+        # itself wakes the service, later attempts land warm. This step
+        # must not be the one that kills the run: while it fails, the
+        # backend pings below never fire and Postgres goes unpinged for
+        # hours (Supabase free tier auto-pauses on idleness).
         run: |
-          code=$(curl -sSL -o /tmp/fe.html -w '%{http_code}' --max-time 60 https://doclos-frontend.onrender.com/)
-          echo "frontend: $code"
-          [ "$code" = "200" ]
-          grep -q "Doclos" /tmp/fe.html
+          ok=0
+          for attempt in 1 2 3; do
+            code=$(curl -sSL -o /tmp/fe.html -w '%{http_code}' --max-time 120 https://doclos-frontend.onrender.com/) || true
+            echo "frontend attempt $attempt: $code"
+            if [ "$code" = "200" ] && grep -q "Doclos" /tmp/fe.html; then
+              ok=1
+              break
+            fi
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          [ "$ok" = 1 ]
 
       - name: Backend liveness
         # GitHub's scheduled runs are routinely delayed by hours, so the
