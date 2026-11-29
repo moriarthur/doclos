@@ -89,9 +89,11 @@ export class DemoRetentionService implements OnApplicationBootstrap, OnModuleDes
         this.logger.error(`Retention purge failed for user ${user.id}: ${(err as Error).message}`);
       }
     }
-    if (purged > 0) {
-      this.logger.log(`Retention sweep: purged ${purged} inactive account(s) (>${days}d)`);
-    }
+    // Log every completed run, not only productive ones: a zero-purge sweep
+    // used to be silent, which made the recurring 24h interval unverifiable
+    // in the deployed logs — a quiet tick was indistinguishable from a
+    // missed one (every redeploy also resets the interval, so ticks are rare).
+    this.logger.log(`Retention sweep: ${inactive.length} eligible, ${purged} purged (>${days}d)`);
     return purged;
   }
 }
