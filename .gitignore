@@ -1,4 +1,4 @@
- # Dependencies
+# Dependencies
 node_modules/
 .pnp
 .pnp.js
@@ -25,7 +25,7 @@ pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
- # IDE
+# IDE
 .vscode/
 .idea/
 *.swp
@@ -36,24 +36,24 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 
- # Turbo
+# Turbo
 .turbo/
 
- # Database
+# Database
 *.db
 *.sqlite
 
 # TypeScript incremental build cache
 *.tsbuildinfo
 
- # Uploads (local dev)
+# Uploads (local dev)
 uploads/
 temp/
 
 # Generated demo artifacts (pnpm db:seed / demo:reset)
 apps/backend/seeds/*.pdf
 
- # Redis dump
+# Redis dump
 dump.rdb
 
 # Tesseract language data
@@ -70,6 +70,7 @@ skills/
 
 # Local working notes / personal artifacts (never part of the repo)
 AUDIT
+codex_audit
 LYCTRON_INTERVIEW_PREP.md
 CLAUDE.local.md
 
