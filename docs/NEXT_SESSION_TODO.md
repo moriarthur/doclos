@@ -1,7 +1,27 @@
 # Next Session TODO
 
-## Current state (updated 2026-11-29: uptime workflow frontend retry fixed, scheduled runs were all failing)
+## Current state (updated 2026-12-09: keep-alive re-decided — stay on the free tier; scheduled uptime reality measured)
 
+- **2026-12-09: keep-alive RE-DECIDED (stay on the free tier), now with a
+  harder constraint.** The Render URL was already sent to a prospective
+  employer, so moving the frontend to Netlify (CDN hosting, no cold starts,
+  $0) is rejected — the URL must not change. Measured the same day: GitHub
+  scheduled runs land only ~2×/day (gaps 6–14 h across Dec 6–8) instead of
+  the planned 48, so the 30-min keep-alive is effectively nil — the
+  workflow's real jobs are outage detection (failure emails) and the
+  Supabase keep-alive, and it fulfils both. Live cold starts: backend
+  77.3 s; frontend 0.18 s warm right after a visit. Render Starter remains
+  deferred. A cheap optional mitigation was offered and not requested: an
+  external cron-job.org ping on the FRONTEND only every ~30 min
+  (~360 h/month, fits the 750 h budget with headroom, URL unchanged) would
+  make ~half of the visits load instantly.
+- **Deploy gap: the 2026-11-29 17:19 UTC deploy of `d3e437f` FAILED**
+  (build ok, Render "Port scan timeout"; user-provided log) — production
+  still serves the previous deployment, functionally identical (the diff
+  is docs-only). Syncing prod to `main` needs one click: Manual Deploy →
+  Deploy latest commit. If port-scan timeouts recur, consider pinning
+  `NODE_VERSION` (Render auto-picked Node 26.13.1 against engines
+  `>=22.13.0`).
 - **Uptime workflow frontend step FIXED (2026-11-29, `c6d1c47`).** Every
   scheduled run was dying at the single-attempt frontend ping: runs land
   hours apart (GitHub's cron scheduler delays the 30-minute schedule), so
@@ -14,8 +34,6 @@
   backoff); verified green via `workflow_dispatch` (run 46287166408,
   1m18s, frontend cold start absorbed). Watch the next scheduled run(s)
   to confirm the recurring path.
-- **Extraction display finding FIXED (2026-11-28, `bf62bd1`, main
-
 - **Retention sweep observability FIXED (2026-11-29).** Production logs
   (17:01–17:10 UTC window) showed the sweep armed at every boot
   (`Demo retention enabled` — `DEMO_RETENTION_DAYS` valid) but never
@@ -106,11 +124,13 @@
   - #11 (`fix/retention-null-last-login`, merge b3472e1): PD-D4 — the
     retention sweep also selects never-logged-in accounts (`last_login`
     NULL ages from `created_at`); deployed, production result below.
-- `main` = `88fab5a` (2026-11-28: extraction display fix + DD-5 merged
-  --no-ff from `work/detail-items-dd5`, docs closure, then the two UI
-  fixes — all direct-to-main without PRs per the lead's session decision:
-  CI triggers on the main push, so small verified fixes skip the PR page;
-  PRs remain for multi-finding waves). Both deploys verified live
+- `main` = `d3e437f` (2026-11-29: docs — verification plan, uptime retry
+  and retention-sweep records; before that `88fab5a` 2026-11-28:
+  extraction display fix + DD-5 merged --no-ff from
+  `work/detail-items-dd5`, docs closure, then the two UI fixes — all
+  direct-to-main without PRs per the lead's session decision: CI triggers
+  on the main push, so small verified fixes skip the PR page; PRs remain
+  for multi-finding waves). Both deploys verified live
   post-push: `/readyz` all-ok, frontend 200 with redirect chain.
 - **Deployed smoke PASSED (2026-11-06, main c1534db; last confirmed
   deployed run before RLS-2 reached production)** against
@@ -228,17 +248,21 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       real cold-start fix).
 - [ ] TODO-1 (deferred, not planned): no "forgot password" path on the
       login form — needs an email-sending infrastructure decision first.
-- [ ] Retention sweep recurring path: boot-sweeps observed running in
-      production (2026-11-29); zero-purge runs are logged too now
-      (`Retention sweep: N eligible, M purged`). To verify the 24h
-      interval tick: freeze `main` for ≥24 h after the 2026-11-29
-      deploy, then look for two sweep lines ~24 h apart in the Render
-      backend logs — every push redeploys the backend and resets the
-      interval timer. (First post-startup purge run remains 2026-11-10,
-      10 accounts.)
+- [ ] Retention sweep observability (updated 2026-12-09): the ≥24 h-freeze
+      criterion is MOOT — measured reality is that GH pings land ~2×/day,
+      each cold-booting the backend and resetting the 24h `setInterval`,
+      so retention actually runs via the +60 s boot sweep on every wake.
+      The log-line format was confirmed locally (2026-12-02, throwaway DB
+      with `DEMO_RETENTION_DAYS=14`). Remaining: glance at the Render
+      backend logs for `Retention sweep: N eligible, M purged` lines —
+      they should exist from recent cold boots (the sweep-logging commit
+      `ad95848` is in the deployed build). If absent, Manual Deploy →
+      Deploy latest commit and look again ~60 s after boot. (First
+      post-startup purge run remains 2026-11-10, 10 accounts.)
 - [x] DD-5 fixed (2026-11-28, `032e6a5`) — labeled `readJson()` helper in
       the smoke script.
-- [ ] Decide whether to add a custom domain.
+- [x] Custom domain: DECIDED (2026-11-29) — deferred, not planned; the
+      Render URL is pinned anyway (employer has it, 2026-12-09).
 - [ ] Confirm the 14-day demo retention setting remains intentional.
 - [ ] Schedule periodic rotation of Z.ai, R2, JWT and Redis credentials —
       next planned rotation ≈ late February 2027 (90 days after the
@@ -246,7 +270,8 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
 - [ ] Review R2 bucket contents and remove only confirmed obsolete test
       objects, if desired.
 - [ ] Consider upgrading the backend from Render Free if cold starts or
-      outbound-traffic limits become a problem.
+      outbound-traffic limits become a problem (re-confirmed deferred
+      2026-12-09).
 
 ## Guardrails
 
@@ -257,7 +282,8 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
 ## Known behavior
 
 - GitHub's cron scheduler delays the Uptime workflow's 30-minute schedule
-  to hours apart; each run therefore hits cold services by design. Since
+  to hours apart — measured 2026-12-09 at only ~2 runs/day (gaps 6–14 h);
+  each run therefore hits cold services by design. Since
   `c6d1c47` (2026-11-29) the frontend step retries and the run reaches the
   backend pings, which double as the Postgres keep-alive.
 - Render Free services sleep after inactivity; the first request can be slow.
