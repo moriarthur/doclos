@@ -1,8 +1,8 @@
 # Doclos - AI Document Automation SaaS
 
 > Project: Document automation SaaS for small businesses and German Mittelstand
-> Status: **Backend + Frontend MVP Complete** | Public demo hardened: per-user sample flow (no shared account), cookie sessions + CSRF + rotation, quotas, /readyz (PD wave 2026-10-15, branch feat/public-demo-hardening)
-> Last Updated: 2026-10-15
+> Status: **Backend + Frontend MVP complete; public demo live on Render** (free tier: ~1 min cold start after idle is expected; per-user sample flow — no shared account, cookie sessions + CSRF + rotation, quotas, /readyz)
+> Last Updated: 2026-12-09
 
 ---
 
