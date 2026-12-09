@@ -26,9 +26,12 @@
   pings `GET /readyz` hourly (public, response carries no secrets; each
   hit touches Postgres → doubles as the Supabase keep-alive). Budget:
   ~360 (frontend) + ~180 (backend) = ~540 of the 750 shared
-  instance-hours per month, leaving ~210 h for konfequem-backend; the
-  backend job must be created by the user in the cron-job.org dashboard
-  (settings in docs/DEPLOYMENT_RENDER.md §5.1).
+  instance-hours per month, leaving ~210 h for konfequem-backend. The
+  backend job was CREATED by the user the same day (settings in
+  docs/DEPLOYMENT_RENDER.md §5.1); its history reading red
+  "Failed (timeout)" on every hourly ping is expected by design — the
+  30 s timeout cap is outlived by the ~77 s cold boot, but each hit
+  still wakes the service.
 - **Deploy gap: the 2026-11-29 17:19 UTC deploy of `d3e437f` FAILED**
   (build ok, Render "Port scan timeout"; user-provided log) — production
   still serves the previous deployment, functionally identical (the diff
