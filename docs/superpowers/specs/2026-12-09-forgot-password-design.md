@@ -1,6 +1,8 @@
 # Forgot Password (TODO-1) — Design
 
-Date: 2026-12-09 · Status: drafted; provider decision recorded via user choice
+Date: 2026-12-09 · Status: provider revised the same day — Brevo was picked
+first (user choice), then replaced by Gmail App Password when the user asked
+for a phone-free path and Brevo's mandatory phone verification surfaced
 Wave: FP (audit-first checklist with FP- IDs to be created at planning;
 one finding = one commit; codex review before merge)
 
@@ -40,16 +42,23 @@ means a dead account.
 
 | Option | Verdict |
 |---|---|
-| **Brevo free** (300/day, HTTP API, sender = verified mailbox) | **PICKED** — the only major free tier that sends to arbitrary recipients without a verified domain; no SMTP dependency; EU company |
-| SendGrid free (100/day) | works, but heavier onboarding (Twilio account) and a smaller quota |
-| Resend free (100/day) | best DX, but without a verified domain its test sender reaches only the account owner's mailbox — unusable for a public demo; becomes the top pick if a custom domain ever arrives |
+| **Gmail App Password + SMTP** (no third-party service, ~500/day) | **PICKED (revised 2026-12-09, user decision)** — zero new signups and no phone verification; sender = the user's Gmail mailbox; nodemailer SMTP transport; the app password is a scoped, revocable secret |
+| Brevo free (300/day, HTTP API) | originally picked, **rejected 2026-12-09**: account creation demands phone verification in 2025–26 (no documented bypass; community reports of SMS spam after signup) |
+| SendGrid free (100/day) | phone verification required at signup (Twilio onboarding); smaller quota |
+| Mailjet free (200/day) | no card needed, phone-verification status unverified — fallback candidate if the Gmail path disappoints |
+| Resend free (100/day) | best DX and no phone, but without a verified domain its test sender reaches only the account owner's mailbox — unusable for a public demo; becomes the top pick if a custom domain ever arrives |
 
 ## Decided
 
-1. **Provider: Brevo HTTP API** (`POST https://api.brevo.com/v3/smtp/email`,
-   `api-key` header). Sender: the user's verified mailbox. New env:
-   `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` (documented in
-   `.env.example`; Render env vars added by the user).
+1. **Provider: Gmail App Password over SMTP (nodemailer transport).**
+   Sender = `SMTP_USER`. New env: `SMTP_HOST` (default `smtp.gmail.com`),
+   `SMTP_PORT` (default `465`), `SMTP_USER`, `SMTP_PASS` (the 16-character
+   Google App Password), `MAIL_FROM_NAME` (default `Doclos`) — documented in
+   `.env.example`; Render env vars added by the user. With the SMTP variables
+   unset the mail client stays disabled: the forgot-password endpoint still
+   answers the generic 200 and logs a warning (dev boots and tests never
+   require real credentials). Outbound SMTP on 465 from Render is to be
+   confirmed during the first live smoke.
 2. **Endpoints** (auth module):
    - `POST /api/v1/auth/forgot-password {email}` → always the same generic
      200 body; email normalized like login (lowercase/trim); throttle
@@ -71,11 +80,15 @@ means a dead account.
 
 ## Left to the builder
 
-- Mail service shape (e.g. a `mail/` module wrapping Brevo via fetch/axios —
-  no nodemailer) and where templates live.
+- Mail module shape (a `mail/` module around a nodemailer SMTP transport)
+  and where the de/en templates live.
 - Exact throttler config; audit-log entry for the reset event; lazy cleanup
   of expired tokens (mirroring the refresh-session hygiene delete).
 - Test strategy: unit + integration on the throwaway-DB pattern; the Brevo
   client is mocked — no real emails in tests, never point tests at production.
-- User steps: create the Brevo account, verify the sender mailbox, add the
-  three env vars on Render — recorded in `docs/DEPLOYMENT_RENDER.md`.
+- User steps: in Google Account → Security, enable 2-Step Verification with
+  an authenticator app (skip if already enabled), create an App Password for
+  "Mail", and add the SMTP env vars on Render — recorded in
+  `docs/DEPLOYMENT_RENDER.md`. Prefer the existing Google account: a fresh
+  "noreply" mailbox is cleaner isolation, but Google itself may demand an SMS
+  at new-account signup, defeating the purpose.
