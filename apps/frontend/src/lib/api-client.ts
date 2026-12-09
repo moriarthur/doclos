@@ -157,7 +157,12 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') ||
                              originalRequest?.url?.includes('/auth/register') ||
-                             originalRequest?.url?.includes('/auth/refresh');
+                             originalRequest?.url?.includes('/auth/refresh') ||
+                             // Password reset: a 401 here means an unknown /
+                             // expired / used token — the page must show its
+                             // invalid-token state, not the refresh redirect.
+                             originalRequest?.url?.includes('/auth/forgot-password') ||
+                             originalRequest?.url?.includes('/auth/reset-password');
 
       if (isAuthEndpoint) {
         return Promise.reject(error);
@@ -207,6 +212,16 @@ export interface RegisterData {
   email: string;
   password: string;
   name: string;
+}
+
+export interface ForgotPasswordData {
+  email: string;
+  lang?: 'de' | 'en';
+}
+
+export interface ResetPasswordData {
+  token: string;
+  password: string;
 }
 
 // PD-A1: tokens never appear in API responses — bodies carry identifiers or
@@ -345,6 +360,26 @@ export const authApi = {
   register: async (data: RegisterData): Promise<AuthResponse> => {
     await ensureCsrfToken();
     const response = await apiClient.post<AuthResponse>('/auth/register', data);
+    return response.data;
+  },
+
+  // Password reset: the backend answers forgot-password uniformly (no
+  // account-existence hint), so the UI text never varies with the response.
+  forgotPassword: async (email: string, lang: 'de' | 'en'): Promise<AuthResponse> => {
+    await ensureCsrfToken();
+    const response = await apiClient.post<AuthResponse>('/auth/forgot-password', {
+      email,
+      lang,
+    } satisfies ForgotPasswordData);
+    return response.data;
+  },
+
+  resetPassword: async (token: string, password: string): Promise<AuthResponse> => {
+    await ensureCsrfToken();
+    const response = await apiClient.post<AuthResponse>('/auth/reset-password', {
+      token,
+      password,
+    } satisfies ResetPasswordData);
     return response.data;
   },
 
