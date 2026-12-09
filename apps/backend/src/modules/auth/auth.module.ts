@@ -13,9 +13,11 @@ import { RefreshSession } from './entities/refresh-session.entity';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { Document } from '../documents/entities/document.entity';
 import { PendingStorageDeletion } from '../storage/entities/pending-storage-deletion.entity';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
+    MailModule,
     TypeOrmModule.forFeature([
       User,
       RefreshSession,
