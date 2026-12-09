@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 // Routes that don't require authentication
-const publicRoutes = ['/login', '/register'];
+const publicRoutes = ['/login', '/register', '/forgot-password', '/reset-password'];
+
+// Password reset must work for both audiences: logged-out visitors (the emailed
+// link, with its token query intact) and logged-in users ("Forgot password?").
+// These routes are public but exempt from the logged-in bounce below — a
+// redirect to the dashboard would strip the reset token from the query string.
+const resetRoutes = ['/forgot-password', '/reset-password'];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -20,7 +26,9 @@ export function middleware(request: NextRequest) {
   }
 
   // If has token and trying to access login/register, redirect to dashboard
-  if (token && isPublicRoute) {
+  // (reset routes stay reachable while logged in — see resetRoutes above)
+  const isResetRoute = resetRoutes.some(route => pathname.startsWith(route));
+  if (token && isPublicRoute && !isResetRoute) {
     const dashboardUrl = new URL('/', request.url);
     return NextResponse.redirect(dashboardUrl);
   }

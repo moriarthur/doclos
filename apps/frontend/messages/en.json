@@ -88,7 +88,24 @@
     "registeredSuccess": "Registration successful! Please sign in.",
     "noAccount": "No account yet?",
     "registerLink": "Register",
-    "deletedSuccess": "Your account and all its data have been deleted."
+    "deletedSuccess": "Your account and all its data have been deleted.",
+    "forgotPassword": "Forgot password?"
+  },
+  "ForgotPassword": {
+    "title": "Forgot your password?",
+    "subtitle": "Enter your email address and we will send you a link to reset your password.",
+    "emailLabel": "Email",
+    "submit": "Send link",
+    "success": "If an account with this email exists, a reset link has been sent.",
+    "backToLogin": "Back to login"
+  },
+  "ResetPassword": {
+    "title": "Set a new password",
+    "passwordLabel": "New password (min. 12 characters)",
+    "submit": "Save password",
+    "success": "Password saved. Redirecting to login…",
+    "invalidToken": "This link is invalid or has expired.",
+    "goToForgot": "Request a new link"
   },
   "Register": {
     "createAccount": "Create account",

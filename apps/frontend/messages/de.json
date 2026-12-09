@@ -88,7 +88,24 @@
     "registeredSuccess": "Registrierung erfolgreich! Bitte melden Sie sich an.",
     "noAccount": "Noch kein Konto?",
     "registerLink": "Registrieren",
-    "deletedSuccess": "Ihr Konto und alle Daten wurden gelöscht."
+    "deletedSuccess": "Ihr Konto und alle Daten wurden gelöscht.",
+    "forgotPassword": "Passwort vergessen?"
+  },
+  "ForgotPassword": {
+    "title": "Passwort vergessen?",
+    "subtitle": "Geben Sie Ihre E-Mail-Adresse ein und wir senden Ihnen einen Link zum Zurücksetzen Ihres Passworts.",
+    "emailLabel": "E-Mail",
+    "submit": "Link senden",
+    "success": "Falls ein Konto mit dieser E-Mail existiert, wurde ein Link zum Zurücksetzen gesendet.",
+    "backToLogin": "Zurück zur Anmeldung"
+  },
+  "ResetPassword": {
+    "title": "Neues Passwort setzen",
+    "passwordLabel": "Neues Passwort (mind. 12 Zeichen)",
+    "submit": "Passwort speichern",
+    "success": "Passwort gespeichert. Sie werden zur Anmeldung weitergeleitet…",
+    "invalidToken": "Dieser Link ist ungültig oder abgelaufen.",
+    "goToForgot": "Neuen Link anfordern"
   },
   "Register": {
     "createAccount": "Konto erstellen",

@@ -166,6 +166,12 @@ function LoginForm() {
               </Button>
             </form>
 
+            <div className="mt-4 text-center">
+              <Link href="/forgot-password" className="text-sm text-primary hover:underline font-medium">
+                {t('forgotPassword')}
+              </Link>
+            </div>
+
             <div className="mt-8 text-center">
               <p className="text-sm text-muted-foreground">
                 {t('noAccount')}{' '}

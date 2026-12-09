@@ -47,3 +47,26 @@ export function createRegisterSchema(t: T) {
 }
 
 export type RegisterFormData = z.infer<ReturnType<typeof createRegisterSchema>>;
+
+// Forgot-password schema (email only)
+export function createForgotPasswordSchema(t: T) {
+  return z.object({
+    email: z
+      .string()
+      .min(1, t('emailRequired'))
+      .email(t('emailInvalid'))
+      .trim()
+      .toLowerCase(),
+  });
+}
+
+export type ForgotPasswordFormData = z.infer<ReturnType<typeof createForgotPasswordSchema>>;
+
+// Reset-password schema (new password, same minimum as registration)
+export function createResetPasswordSchema(t: T) {
+  return z.object({
+    password: z.string().min(12, t('passwordMin')),
+  });
+}
+
+export type ResetPasswordFormData = z.infer<ReturnType<typeof createResetPasswordSchema>>;

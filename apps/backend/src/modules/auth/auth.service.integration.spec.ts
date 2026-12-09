@@ -19,6 +19,8 @@ import { JwtService } from '@nestjs/jwt';
 import { dataSourceOptions } from '../../database/data-source';
 import { User } from './entities/user.entity';
 import { RefreshSession } from './entities/refresh-session.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
+import { MailService } from '../mail/mail.service';
 import { AuthService, REGISTER_SUCCESS_MESSAGE } from './auth.service';
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -58,12 +60,15 @@ d('AuthService.register (integration, MF-1 race)', () => {
     await lockRunner.query(`SELECT pg_advisory_lock(hashtext('doclos-backend-integration'))`);
     await ds.runMigrations(); // idempotent — the baseline skips applied steps
     users = ds.getRepository(User);
-    // register() touches only usersRepository (+ bcrypt); the JWT side of the
-    // service is covered by the unit suite, so the unused deps are stubbed.
+    // register() touches only usersRepository (+ bcrypt); the JWT and mail
+    // side of the service is covered by the unit suite, so the unused deps
+    // are stubbed.
     service = new AuthService(
       users,
       {} as unknown as Repository<RefreshSession>,
+      {} as unknown as Repository<PasswordResetToken>,
       {} as unknown as JwtService,
+      {} as unknown as MailService,
     );
   });
 

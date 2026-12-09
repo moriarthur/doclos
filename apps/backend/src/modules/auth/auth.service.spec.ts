@@ -1,6 +1,13 @@
+import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { QueryFailedError } from 'typeorm';
-import { AuthService, REGISTER_SUCCESS_MESSAGE } from './auth.service';
+import {
+  AuthService,
+  PASSWORD_RESET_DONE_MESSAGE,
+  PASSWORD_RESET_REQUESTED_MESSAGE,
+  REGISTER_SUCCESS_MESSAGE,
+} from './auth.service';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 
 // PD-A2 (public-demo audit): refresh sessions — rotation, reuse detection,
 // revocation. Repos and JwtService are mocked; sessions live in a Map keyed
@@ -333,6 +340,280 @@ describe('AuthService refresh sessions', () => {
       await expect(
         service.register({ email: 'Taken@x.com', password: 'long-enough-password', name: 'R' }),
       ).resolves.toEqual({ message: REGISTER_SUCCESS_MESSAGE });
+    });
+  });
+
+  // Forgot-password (Task 3): the endpoint must not answer "does this email
+  // exist" — unknown and existing addresses get the byte-identical generic
+  // body (same discipline as PD-A4 for registration). Only the token row and
+  // the mail call tell the two paths apart, and neither is visible to the
+  // caller. Tokens are stored hashed only (sha256 of the raw material), and
+  // the mail call is fire-and-forget so the response never waits on SMTP.
+  describe('Forgot password: generic answer, hashed token, lazy cleanup', () => {
+    const makeHarness = (opts?: { mailConfigured?: boolean }) => {
+      const tokens = new Map<string, Record<string, unknown>>(); // keyed by token_hash
+      const users = new Map<string, Record<string, unknown>>([
+        ['u1', { id: 'u1', email: 'a@x.com' }],
+      ]);
+      const lookedUpEmails: (string | undefined)[] = [];
+
+      const tokensRepository = {
+        create: (x: Record<string, unknown>) => ({ ...x }),
+        save: async (t: Record<string, unknown>) => {
+          tokens.set(t.token_hash as string, { ...t });
+          return t;
+        },
+        delete: async () => {
+          // Mirrors the service's `expires_at: LessThan(new Date())` criterion.
+          for (const [hash, t] of [...tokens]) {
+            if ((t.expires_at as Date).getTime() < Date.now()) tokens.delete(hash);
+          }
+        },
+      };
+
+      const usersRepository = {
+        findOne: async ({ where }: { where: { email?: string } }) => {
+          lookedUpEmails.push(where.email);
+          // The map is keyed by user id — find by email like the repo would.
+          for (const u of users.values()) if (u.email === where.email) return u;
+          return null;
+        },
+      };
+
+      const mailService = {
+        isConfigured: jest.fn(() => opts?.mailConfigured ?? true),
+        // Explicit signature (house style: jest.fn<ret, [args]>) so the
+        // captured call args are typed in assertions.
+        sendPasswordResetEmail: jest.fn<Promise<void>, [string, string, 'de' | 'en']>(
+          async () => undefined,
+        ),
+      };
+
+      const service = Object.create(AuthService.prototype) as AuthService;
+      Object.defineProperty(service, 'usersRepository', { configurable: true, value: usersRepository });
+      Object.defineProperty(service, 'passwordResetTokensRepository', {
+        configurable: true,
+        value: tokensRepository,
+      });
+      Object.defineProperty(service, 'mailService', { configurable: true, value: mailService });
+      Object.defineProperty(service, 'logger', {
+        configurable: true,
+        value: { warn: jest.fn(), log: jest.fn(), error: jest.fn() },
+      });
+
+      return { service, tokens, lookedUpEmails, mailService };
+    };
+
+    it('answers the generic message for an unknown email', async () => {
+      const { service, tokens, mailService } = makeHarness();
+      const result = await service.requestPasswordReset({ email: 'ghost@nowhere.com' });
+      expect(result).toEqual({ message: PASSWORD_RESET_REQUESTED_MESSAGE });
+      expect(tokens.size).toBe(0);
+      expect(mailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('answers the identical generic message for an existing email', async () => {
+      const { service, tokens, mailService } = makeHarness();
+      const originalFrontendUrl = process.env.FRONTEND_URL;
+      process.env.FRONTEND_URL = 'https://app.example.com';
+      try {
+        const before = Date.now();
+        const result = await service.requestPasswordReset({ email: 'a@x.com' });
+        const after = Date.now();
+        expect(result).toEqual({ message: PASSWORD_RESET_REQUESTED_MESSAGE });
+
+        // Exactly one token row, keyed by the sha256 of the raw token.
+        expect(tokens.size).toBe(1);
+        const [row] = [...tokens.values()];
+        const resetUrl = mailService.sendPasswordResetEmail.mock.calls[0]![1] as string;
+        const raw = new URL(resetUrl).searchParams.get('token')!;
+        expect(row.token_hash).toBe(sha256(raw));
+        // The mail got the SAME raw token in a FRONTEND_URL reset link.
+        expect(resetUrl).toBe(`https://app.example.com/reset-password?token=${raw}`);
+        expect(mailService.sendPasswordResetEmail.mock.calls[0]![0]).toBe('a@x.com');
+        // expires_at ≈ now + 60 min.
+        const expiresAt = (row.expires_at as Date).getTime();
+        expect(expiresAt).toBeGreaterThanOrEqual(before + 59 * 60_000);
+        expect(expiresAt).toBeLessThanOrEqual(after + 60 * 60_000);
+      } finally {
+        if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+        else process.env.FRONTEND_URL = originalFrontendUrl;
+      }
+    });
+
+    it('normalizes the email like login does', async () => {
+      const { service, lookedUpEmails, tokens } = makeHarness();
+      await service.requestPasswordReset({ email: ' A@B.Co ' } as ForgotPasswordDto);
+      expect(lookedUpEmails).toEqual(['a@b.co']);
+      // Nothing stored — a@b.co is not among the seeded users.
+      expect(tokens.size).toBe(0);
+    });
+
+    it('deletes expired reset tokens lazily', async () => {
+      const { service, tokens } = makeHarness();
+      // Pre-seed an expired row exactly as the production table would hold it.
+      tokens.set('dead-hash', {
+        token_hash: 'dead-hash',
+        user_id: 'u1',
+        expires_at: new Date(Date.now() - 60_000),
+      });
+      await service.requestPasswordReset({ email: 'a@x.com' });
+      expect(tokens.has('dead-hash')).toBe(false);
+    });
+
+    it('still answers the generic message when mail is unconfigured', async () => {
+      const { service, tokens, mailService } = makeHarness({ mailConfigured: false });
+      const result = await service.requestPasswordReset({ email: 'a@x.com' });
+      expect(result).toEqual({ message: PASSWORD_RESET_REQUESTED_MESSAGE });
+      // The token row is created even though no mail can go out — the reset
+      // answer must not depend on deliverability state.
+      expect(tokens.size).toBe(1);
+      expect(mailService.isConfigured()).toBe(false);
+    });
+  });
+
+  // Forgot-password completion (Task 4): the reset consumes the single-use
+  // token (hashed lookup only), swaps the password hash, then deletes ALL of
+  // the user's outstanding reset tokens — an old email link must never reset
+  // a new password — and revokes every live session (PD-A2). Unknown hash,
+  // expired token and missing user share one 401 message: no oracle for any
+  // of them.
+  describe('Reset password: hash swap, token wipe, session revocation', () => {
+    const makeHarness = () => {
+      const tokens = new Map<string, Record<string, unknown>>(); // keyed by token_hash
+      const users = new Map<string, Record<string, unknown>>([
+        ['u1', { id: 'u1', email: 'a@x.com', password_hash: '$2a$10$oldhash' }],
+      ]);
+      const sessions = new Map<string, Record<string, unknown>>();
+      const deleteCalls: Record<string, unknown>[] = [];
+
+      const tokensRepository = {
+        create: (x: Record<string, unknown>) => ({ ...x }),
+        save: async (t: Record<string, unknown>) => {
+          tokens.set(t.token_hash as string, { ...t });
+          return t;
+        },
+        findOne: async ({ where }: { where: { token_hash: string } }) =>
+          tokens.get(where.token_hash) ?? null,
+        delete: async (criteria: Record<string, unknown>) => {
+          deleteCalls.push(criteria);
+          if (criteria.user_id !== undefined) {
+            for (const [hash, t] of [...tokens]) {
+              if (t.user_id === criteria.user_id) tokens.delete(hash);
+            }
+          }
+        },
+      };
+
+      const usersRepository = {
+        findOne: async ({ where }: { where: { id?: string } }) =>
+          where.id ? (users.get(where.id) ?? null) : null,
+        save: async (u: Record<string, unknown>) => {
+          users.set(u.id as string, u);
+          return u;
+        },
+      };
+
+      // revokeAllForUser's target: only still-live sessions flip revoked_at.
+      const sessionsRepository = {
+        update: jest.fn(
+          async (criteria: Record<string, unknown>, patch: Record<string, unknown>) => {
+            for (const s of sessions.values()) {
+              if (criteria.user_id !== undefined && s.user_id !== criteria.user_id) continue;
+              if ('revoked_at' in criteria && s.revoked_at) continue;
+              Object.assign(s, patch);
+            }
+          },
+        ),
+      };
+
+      const service = Object.create(AuthService.prototype) as AuthService;
+      Object.defineProperty(service, 'usersRepository', { configurable: true, value: usersRepository });
+      Object.defineProperty(service, 'refreshSessionsRepository', {
+        configurable: true,
+        value: sessionsRepository,
+      });
+      Object.defineProperty(service, 'passwordResetTokensRepository', {
+        configurable: true,
+        value: tokensRepository,
+      });
+      Object.defineProperty(service, 'logger', {
+        configurable: true,
+        value: { warn: jest.fn(), log: jest.fn() },
+      });
+
+      return { service, tokens, users, sessions, deleteCalls, sessionsRepository };
+    };
+
+    it('rejects an unknown token with UnauthorizedException', async () => {
+      const { service, users, deleteCalls } = makeHarness();
+      await expect(
+        service.resetPassword({ token: 'f'.repeat(64), password: 'long-enough-password' }),
+      ).rejects.toMatchObject({
+        status: 401,
+        message: 'Invalid or expired reset token',
+      } satisfies Record<string, unknown>);
+      // Nothing moved: no token wipe, no password change.
+      expect(deleteCalls).toHaveLength(0);
+      expect(users.get('u1')!.password_hash).toBe('$2a$10$oldhash');
+    });
+
+    it('rejects an expired token with UnauthorizedException', async () => {
+      const { service, tokens, users, deleteCalls } = makeHarness();
+      const raw = 'e'.repeat(64);
+      // Expired row exactly as the production table would hold it.
+      tokens.set(sha256(raw), {
+        token_hash: sha256(raw),
+        user_id: 'u1',
+        expires_at: new Date(Date.now() - 60_000),
+      });
+      await expect(
+        service.resetPassword({ token: raw, password: 'long-enough-password' }),
+      ).rejects.toMatchObject({
+        status: 401,
+        message: 'Invalid or expired reset token',
+      } satisfies Record<string, unknown>);
+      expect(deleteCalls).toHaveLength(0);
+      expect(users.get('u1')!.password_hash).toBe('$2a$10$oldhash');
+    });
+
+    it('swaps the password hash, deletes ALL of the user\'s reset tokens, and revokes all sessions', async () => {
+      const { service, tokens, users, sessions, deleteCalls, sessionsRepository } = makeHarness();
+      const raw = 'c'.repeat(64);
+      tokens.set(sha256(raw), {
+        token_hash: sha256(raw),
+        user_id: 'u1',
+        expires_at: new Date(Date.now() + 60 * 60_000),
+      });
+      // A second outstanding link (an older email) for the same user — it
+      // must die together with the consumed one.
+      tokens.set('other-hash', {
+        token_hash: 'other-hash',
+        user_id: 'u1',
+        expires_at: new Date(Date.now() + 60 * 60_000),
+      });
+      // One live session of the user.
+      sessions.set('live-hash', { user_id: 'u1', token_hash: 'live-hash', revoked_at: null });
+
+      const result = await service.resetPassword({
+        token: raw,
+        password: 'brand-new-password',
+      });
+
+      expect(result).toEqual({ message: PASSWORD_RESET_DONE_MESSAGE });
+      // The stored hash now verifies against the NEW password.
+      const savedHash = users.get('u1')!.password_hash as string;
+      expect(await bcrypt.compare('brand-new-password', savedHash)).toBe(true);
+      expect(savedHash).not.toBe('$2a$10$oldhash');
+      // The wipe hit ALL of the user's tokens (one delete, by user_id).
+      expect(deleteCalls).toContainEqual({ user_id: 'u1' });
+      expect(tokens.size).toBe(0);
+      // revokeAllForUser ran and the live session is dead.
+      expect(sessionsRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'u1' }),
+        expect.objectContaining({ revoked_at: expect.any(Date) }),
+      );
+      expect(sessions.get('live-hash')!.revoked_at).toBeTruthy();
     });
   });
 });
