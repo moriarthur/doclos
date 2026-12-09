@@ -21,8 +21,9 @@ const DEFAULT_SMTP_PORT = 465;
 // PEXPIRE), same shape as common/quota and RedisThrottlerStorage. The email is
 // hashed into the key so raw addresses never sit in Redis. Like those
 // precedents, the counter fails OPEN on a Redis outage — a broken counter must
-// not lock users out of password resets; the per-user DB-token limit (Task 3)
-// is the real abuse barrier.
+// not lock users out of password resets. The abuse barriers are layered: this
+// per-email daily mail cap, the 3/h/IP throttle on forgot-password, the 60-min
+// token expiry, and the lazy sweep of expired token rows.
 //
 // Fire-and-forget semantics live with the caller — this method just sends.
 @Injectable()
