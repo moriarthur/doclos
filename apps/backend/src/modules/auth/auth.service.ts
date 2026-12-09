@@ -6,9 +6,12 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { User } from './entities/user.entity';
 import { RefreshSession } from './entities/refresh-session.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { MailService } from '../mail/mail.service';
 
 // Part 4: API Specification - Auth service
 // Part 7: Security & GDPR - Password hashing with bcrypt
@@ -20,6 +23,12 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 
 // PD-A4: identical body for fresh and duplicate registrations.
 export const REGISTER_SUCCESS_MESSAGE = 'Registration successful. You can now log in.';
+
+// Forgot-password: no email-existence oracle — unknown and existing addresses
+// get the byte-identical body; only the token row and the mail send tell the
+// two paths apart, and neither is visible to the caller.
+export const PASSWORD_RESET_REQUESTED_MESSAGE =
+  'If an account with this email exists, a reset link has been sent.';
 
 export function parseDurationMs(raw: string): number {
   const m = raw.match(/^(\d+)([smhd])$/);
@@ -69,7 +78,10 @@ export class AuthService {
     private usersRepository: Repository<User>,
     @InjectRepository(RefreshSession)
     private refreshSessionsRepository: Repository<RefreshSession>,
+    @InjectRepository(PasswordResetToken)
+    private passwordResetTokensRepository: Repository<PasswordResetToken>,
     private jwtService: JwtService,
+    private mailService: MailService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -216,6 +228,46 @@ export class AuthService {
     }
     // Idempotent: an unknown/expired token still counts as logged out.
     return { message: 'Logged out' };
+  }
+
+  /**
+   * Forgot-password: issues a single-use reset token (only its sha256 hash is
+   * stored — same discipline as PD-A2's refresh sessions) and emails the raw
+   * link. The answer is generic on every path, so deliverability problems and
+   * unknown emails are indistinguishable from the outside.
+   */
+  async requestPasswordReset(dto: ForgotPasswordDto): Promise<{ message: string }> {
+    // P0-3 pattern: normalize email so case/whitespace variants hit one account.
+    const email = dto.email.toLowerCase().trim();
+
+    // Hygiene: expired tokens have no forensic or functional value — drop them
+    // lazily, same pattern as login's expired-session sweep.
+    await this.passwordResetTokensRepository.delete({ expires_at: LessThan(new Date()) });
+
+    const user = await this.usersRepository.findOne({
+      where: { email },
+    });
+
+    if (user) {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const token = this.passwordResetTokensRepository.create({
+        user_id: user.id,
+        token_hash: hashToken(rawToken),
+        expires_at: new Date(Date.now() + 60 * 60_000),
+      });
+      await this.passwordResetTokensRepository.save(token);
+
+      const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${rawToken}`;
+      // Fire-and-forget: the response must never wait on SMTP, and a mail
+      // failure must never surface (the generic answer is unconditional).
+      void this.mailService
+        .sendPasswordResetEmail(user.email, resetUrl, dto.lang ?? 'de')
+        .catch((err: unknown) =>
+          this.logger.error(`Password reset email failed: ${(err as Error).message}`),
+        );
+    }
+
+    return { message: PASSWORD_RESET_REQUESTED_MESSAGE };
   }
 
   /** PD-A2: kill every live session of a user (theft response / account deletion). */
