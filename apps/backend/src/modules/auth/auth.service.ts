@@ -11,6 +11,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MailService } from '../mail/mail.service';
 
 // Part 4: API Specification - Auth service
@@ -29,6 +30,12 @@ export const REGISTER_SUCCESS_MESSAGE = 'Registration successful. You can now lo
 // two paths apart, and neither is visible to the caller.
 export const PASSWORD_RESET_REQUESTED_MESSAGE =
   'If an account with this email exists, a reset link has been sent.';
+
+// Reset-password success: the caller is told to log in again. Every failure
+// path (unknown hash, expired token, missing user) 401s with the same message
+// before this body can ever be reached — no oracle for any of them.
+export const PASSWORD_RESET_DONE_MESSAGE =
+  'Password has been reset. You can now log in with your new password.';
 
 export function parseDurationMs(raw: string): number {
   const m = raw.match(/^(\d+)([smhd])$/);
@@ -276,6 +283,42 @@ export class AuthService {
       { user_id: userId, revoked_at: IsNull() },
       { revoked_at: new Date() },
     );
+  }
+
+  /**
+   * Forgot-password completion: consumes the single-use token via its sha256
+   * hash (the raw material is never stored), swaps the password hash, then
+   * kills every outstanding reset token AND every live session of the user.
+   * Unknown hash, expired token and missing user share one 401 message —
+   * the endpoint cannot distinguish (or leak) any of them.
+   */
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    const row = await this.passwordResetTokensRepository.findOne({
+      where: { token_hash: hashToken(dto.token) },
+    });
+
+    // One 401 for unknown, expired and user-less tokens alike.
+    if (!row || row.expires_at.getTime() <= Date.now()) {
+      throw new UnauthorizedException('Invalid or expired reset token');
+    }
+
+    const user = await this.usersRepository.findOne({ where: { id: row.user_id } });
+    if (!user) {
+      throw new UnauthorizedException('Invalid or expired reset token');
+    }
+
+    user.password_hash = await bcrypt.hash(dto.password, 10);
+    await this.usersRepository.save(user);
+
+    // Single-use means single-USER: ALL of the user's outstanding links die
+    // with this consumption — an older email must never reset a new password.
+    await this.passwordResetTokensRepository.delete({ user_id: row.user_id });
+
+    // PD-A2: a password swap revokes every live session — whoever holds a
+    // stolen refresh token must not survive the reset.
+    await this.revokeAllForUser(user.id);
+
+    return { message: PASSWORD_RESET_DONE_MESSAGE };
   }
 
   private async generateTokens(userId: string) {

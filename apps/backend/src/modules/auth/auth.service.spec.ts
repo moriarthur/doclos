@@ -1,7 +1,9 @@
+import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { QueryFailedError } from 'typeorm';
 import {
   AuthService,
+  PASSWORD_RESET_DONE_MESSAGE,
   PASSWORD_RESET_REQUESTED_MESSAGE,
   REGISTER_SUCCESS_MESSAGE,
 } from './auth.service';
@@ -467,6 +469,151 @@ describe('AuthService refresh sessions', () => {
       // answer must not depend on deliverability state.
       expect(tokens.size).toBe(1);
       expect(mailService.isConfigured()).toBe(false);
+    });
+  });
+
+  // Forgot-password completion (Task 4): the reset consumes the single-use
+  // token (hashed lookup only), swaps the password hash, then deletes ALL of
+  // the user's outstanding reset tokens — an old email link must never reset
+  // a new password — and revokes every live session (PD-A2). Unknown hash,
+  // expired token and missing user share one 401 message: no oracle for any
+  // of them.
+  describe('Reset password: hash swap, token wipe, session revocation', () => {
+    const makeHarness = () => {
+      const tokens = new Map<string, Record<string, unknown>>(); // keyed by token_hash
+      const users = new Map<string, Record<string, unknown>>([
+        ['u1', { id: 'u1', email: 'a@x.com', password_hash: '$2a$10$oldhash' }],
+      ]);
+      const sessions = new Map<string, Record<string, unknown>>();
+      const deleteCalls: Record<string, unknown>[] = [];
+
+      const tokensRepository = {
+        create: (x: Record<string, unknown>) => ({ ...x }),
+        save: async (t: Record<string, unknown>) => {
+          tokens.set(t.token_hash as string, { ...t });
+          return t;
+        },
+        findOne: async ({ where }: { where: { token_hash: string } }) =>
+          tokens.get(where.token_hash) ?? null,
+        delete: async (criteria: Record<string, unknown>) => {
+          deleteCalls.push(criteria);
+          if (criteria.user_id !== undefined) {
+            for (const [hash, t] of [...tokens]) {
+              if (t.user_id === criteria.user_id) tokens.delete(hash);
+            }
+          }
+        },
+      };
+
+      const usersRepository = {
+        findOne: async ({ where }: { where: { id?: string } }) =>
+          where.id ? (users.get(where.id) ?? null) : null,
+        save: async (u: Record<string, unknown>) => {
+          users.set(u.id as string, u);
+          return u;
+        },
+      };
+
+      // revokeAllForUser's target: only still-live sessions flip revoked_at.
+      const sessionsRepository = {
+        update: jest.fn(
+          async (criteria: Record<string, unknown>, patch: Record<string, unknown>) => {
+            for (const s of sessions.values()) {
+              if (criteria.user_id !== undefined && s.user_id !== criteria.user_id) continue;
+              if ('revoked_at' in criteria && s.revoked_at) continue;
+              Object.assign(s, patch);
+            }
+          },
+        ),
+      };
+
+      const service = Object.create(AuthService.prototype) as AuthService;
+      Object.defineProperty(service, 'usersRepository', { configurable: true, value: usersRepository });
+      Object.defineProperty(service, 'refreshSessionsRepository', {
+        configurable: true,
+        value: sessionsRepository,
+      });
+      Object.defineProperty(service, 'passwordResetTokensRepository', {
+        configurable: true,
+        value: tokensRepository,
+      });
+      Object.defineProperty(service, 'logger', {
+        configurable: true,
+        value: { warn: jest.fn(), log: jest.fn() },
+      });
+
+      return { service, tokens, users, sessions, deleteCalls, sessionsRepository };
+    };
+
+    it('rejects an unknown token with UnauthorizedException', async () => {
+      const { service, users, deleteCalls } = makeHarness();
+      await expect(
+        service.resetPassword({ token: 'f'.repeat(64), password: 'long-enough-password' }),
+      ).rejects.toMatchObject({
+        status: 401,
+        message: 'Invalid or expired reset token',
+      } satisfies Record<string, unknown>);
+      // Nothing moved: no token wipe, no password change.
+      expect(deleteCalls).toHaveLength(0);
+      expect(users.get('u1')!.password_hash).toBe('$2a$10$oldhash');
+    });
+
+    it('rejects an expired token with UnauthorizedException', async () => {
+      const { service, tokens, users, deleteCalls } = makeHarness();
+      const raw = 'e'.repeat(64);
+      // Expired row exactly as the production table would hold it.
+      tokens.set(sha256(raw), {
+        token_hash: sha256(raw),
+        user_id: 'u1',
+        expires_at: new Date(Date.now() - 60_000),
+      });
+      await expect(
+        service.resetPassword({ token: raw, password: 'long-enough-password' }),
+      ).rejects.toMatchObject({
+        status: 401,
+        message: 'Invalid or expired reset token',
+      } satisfies Record<string, unknown>);
+      expect(deleteCalls).toHaveLength(0);
+      expect(users.get('u1')!.password_hash).toBe('$2a$10$oldhash');
+    });
+
+    it('swaps the password hash, deletes ALL of the user\'s reset tokens, and revokes all sessions', async () => {
+      const { service, tokens, users, sessions, deleteCalls, sessionsRepository } = makeHarness();
+      const raw = 'c'.repeat(64);
+      tokens.set(sha256(raw), {
+        token_hash: sha256(raw),
+        user_id: 'u1',
+        expires_at: new Date(Date.now() + 60 * 60_000),
+      });
+      // A second outstanding link (an older email) for the same user — it
+      // must die together with the consumed one.
+      tokens.set('other-hash', {
+        token_hash: 'other-hash',
+        user_id: 'u1',
+        expires_at: new Date(Date.now() + 60 * 60_000),
+      });
+      // One live session of the user.
+      sessions.set('live-hash', { user_id: 'u1', token_hash: 'live-hash', revoked_at: null });
+
+      const result = await service.resetPassword({
+        token: raw,
+        password: 'brand-new-password',
+      });
+
+      expect(result).toEqual({ message: PASSWORD_RESET_DONE_MESSAGE });
+      // The stored hash now verifies against the NEW password.
+      const savedHash = users.get('u1')!.password_hash as string;
+      expect(await bcrypt.compare('brand-new-password', savedHash)).toBe(true);
+      expect(savedHash).not.toBe('$2a$10$oldhash');
+      // The wipe hit ALL of the user's tokens (one delete, by user_id).
+      expect(deleteCalls).toContainEqual({ user_id: 'u1' });
+      expect(tokens.size).toBe(0);
+      // revokeAllForUser ran and the live session is dead.
+      expect(sessionsRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 'u1' }),
+        expect.objectContaining({ revoked_at: expect.any(Date) }),
+      );
+      expect(sessions.get('live-hash')!.revoked_at).toBeTruthy();
     });
   });
 });

@@ -16,6 +16,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 
 // cookie-parser adds req.cookies at runtime; the express Request type
 // doesn't model it without the augmentation — one narrow cast instead.
@@ -122,6 +123,15 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.requestPasswordReset(dto);
+  }
+
+  // Reset-password: the token itself is the secret being brute-forced here,
+  // so the class-wide 10/min budget applies (no method-level override —
+  // unlike forgot-password, this endpoint sends no email).
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Post('login')
