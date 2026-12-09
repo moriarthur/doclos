@@ -264,13 +264,18 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       state block for the instance-hours math (750 h ≈ one always-awake
       service; external pinger rejected; the Starter upgrade remains the
       real cold-start fix).
-- [x] TODO-1 (fixed by the forgot-password wave, pending merge on
-      `work/forgot-password`): the login form now has a "forgot password"
-      path — env-gated SMTP mail (Gmail app password) with single-use reset
-      tokens; with SMTP unset the endpoint still answers 200 and no email
-      is sent (feature off). Live acceptance on the deployed demo is still
-      pending (add the five `SMTP_*`/`MAIL_FROM_NAME` vars on Render after
-      the merge).
+- [x] TODO-1 (fixed by the forgot-password wave, MERGED 2026-12-09 as main
+      `47dface`; branch deleted; migration applied to prod Supabase via
+      `pnpm db:migrate` the same day — table + RLS live): the login form
+      now has a "forgot password" path — env-gated SMTP mail (Gmail app
+      password) with single-use reset tokens; with SMTP unset the endpoint
+      still answers 200 and no email is sent (feature off). Remaining:
+      the user adds the five `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/
+      `SMTP_PASS`/`MAIL_FROM_NAME` vars on Render (steps in
+      docs/DEPLOYMENT_RENDER.md §1.1), then the LOGGED-OUT live acceptance
+      — click "Forgot password?" without a session, open the emailed link
+      logged out, reset, log in (docs/FORGOT_PASSWORD_AUDIT.md note: this
+      is the path no pre-merge gate could cover — middleware FP-1).
 - [x] Retention sweep observability CONFIRMED (2026-12-09, user-provided
       Render logs): both same-day deploys (merge `28fce7d`, docs
       `24234b7`) booted clean — no port-scan timeout — and each emitted
