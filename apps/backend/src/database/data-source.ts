@@ -11,6 +11,7 @@ dns.setDefaultResultOrder('ipv4first');
 // Explicitly import entities for Webpack compatibility
 import { User } from '../modules/auth/entities/user.entity';
 import { RefreshSession } from '../modules/auth/entities/refresh-session.entity';
+import { PasswordResetToken } from '../modules/auth/entities/password-reset-token.entity';
 import { Customer } from '../modules/documents/entities/customer.entity';
 import { Document } from '../modules/documents/entities/document.entity';
 import { Invoice } from '../modules/documents/entities/invoice.entity';
@@ -65,6 +66,7 @@ export const dataSourceOptions: DataSourceOptions = {
   entities: [
     User,
     RefreshSession,
+    PasswordResetToken,
     Customer,
     Document,
     Invoice,

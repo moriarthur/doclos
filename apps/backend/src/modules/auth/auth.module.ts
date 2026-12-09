@@ -10,12 +10,19 @@ import { AccountService } from './account.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { User } from './entities/user.entity';
 import { RefreshSession } from './entities/refresh-session.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { Document } from '../documents/entities/document.entity';
 import { PendingStorageDeletion } from '../storage/entities/pending-storage-deletion.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, RefreshSession, Document, PendingStorageDeletion]),
+    TypeOrmModule.forFeature([
+      User,
+      RefreshSession,
+      PasswordResetToken,
+      Document,
+      PendingStorageDeletion,
+    ]),
     PassportModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
