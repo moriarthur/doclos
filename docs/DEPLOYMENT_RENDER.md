@@ -175,10 +175,19 @@ Setup (console.cron-job.org — free account, ~3 minutes):
      noisier target.
    - Schedule: **every 30 minutes** (preset).
    - Method `GET`, "Save responses" off.
-3. Leave failure notifications **off**, or expect occasional false alarms:
-   a deep cold start (~50–80 s) can outlive the request timeout, but the
-   hit itself wakes the service, so a "failed" ping still did its job.
-4. Verify: the job's execution history shows green entries every 30 min,
+3. **Advanced settings → Request timeout → 120 s.** This matters: with a
+   30-min spacing every ping lands on a cold instance (the frontend
+   sleeps again 15 min after each wake), and the default ~30 s timeout
+   expires during the ~50–80 s boot — cron-job.org marks the run
+   "Failed (timeout)" even though the hit woke the service, so without
+   the raised timeout the history would be red across the board. The
+   field accepts up to 300 s (REST API `requestTimeout`). The raised
+   timeout costs nothing: the wake behavior is identical, only the
+   client waits longer for the 200.
+4. Failure notifications: leave off while things settle; once the
+   timeout is raised and the history is green, they can be turned on —
+   a red entry then means a real outage, not a cold start.
+5. Verify: the job's execution history shows green entries every 30 min,
    and Render's frontend stays awake for ~15 min after each ping.
 
 The demo URL does not change; this only warms what is already deployed.
