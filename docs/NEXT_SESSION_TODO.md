@@ -15,8 +15,10 @@
   same day (docs/DEPLOYMENT_RENDER.md §5.1): an external cron-job.org ping
   on the FRONTEND only every ~30 min (~360 h/month, fits the 750 h budget
   with headroom, URL unchanged) makes ~half of the visits load instantly;
-  creating the job (console.cron-job.org signup + one entry) is the
-  user's click.
+  the job was CREATED by the user the same day in the cron-job.org
+  dashboard — watch its execution history over the next days: green every
+  30 min is the proof, an occasional red timeout is just a deep cold
+  start outliving the ping and is harmless.
 - **Deploy gap: the 2026-11-29 17:19 UTC deploy of `d3e437f` FAILED**
   (build ok, Render "Port scan timeout"; user-provided log) — production
   still serves the previous deployment, functionally identical (the diff
