@@ -19,6 +19,16 @@
   dashboard — watch its execution history over the next days: green every
   30 min is the proof, an occasional red timeout is just a deep cold
   start outliving the ping and is harmless.
+- **2026-12-09 (same day, after the frontend pinger went live): backend
+  keep-alive ping added to the plan.** The frontend-only pinger leaves
+  every API interaction cold — the measured pain is the backend's ~77 s
+  cold start on the visitor's first API call. A second cron-job.org job
+  pings `GET /readyz` hourly (public, response carries no secrets; each
+  hit touches Postgres → doubles as the Supabase keep-alive). Budget:
+  ~360 (frontend) + ~180 (backend) = ~540 of the 750 shared
+  instance-hours per month, leaving ~210 h for konfequem-backend; the
+  backend job must be created by the user in the cron-job.org dashboard
+  (settings in docs/DEPLOYMENT_RENDER.md §5.1).
 - **Deploy gap: the 2026-11-29 17:19 UTC deploy of `d3e437f` FAILED**
   (build ok, Render "Port scan timeout"; user-provided log) — production
   still serves the previous deployment, functionally identical (the diff
@@ -268,6 +278,11 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       the smoke script.
 - [x] Custom domain: DECIDED (2026-11-29) — deferred, not planned; the
       Render URL is pinned anyway (employer has it, 2026-12-09).
+- [ ] Watch the pinger effect (a few days after the backend job goes
+      live): Render Billing → Monthly Included Usage should show ~18 h/day
+      combined for the two doclos services; if the shared 750 h are at
+      risk (konfequem usage unknown), stretch the backend cron-job.org
+      job to every 2 h.
 - [ ] Confirm the 14-day demo retention setting remains intentional.
 - [ ] Schedule periodic rotation of Z.ai, R2, JWT and Redis credentials —
       next planned rotation ≈ late February 2027 (90 days after the

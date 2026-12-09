@@ -146,49 +146,65 @@ Honest caveat: GitHub's scheduler delays scheduled runs by hours at times,
 so the keep-awake side effect is partial — the primary value is production
 monitoring, not reliably patching over the 15-minute idle spin-down.
 
-### 5.1 Keep-alive pinger (cron-job.org, frontend only)
+### 5.1 Keep-alive pingers (cron-job.org: frontend every 30 min + backend hourly)
 
 GitHub's delays were measured on 2026-12-09 at only ~2 scheduled runs/day
-(gaps of 6–14 h), so the workflow cannot keep the demo warm. An external
-pinger that fires on schedule fills that gap — with a hard budget cap:
+(gaps of 6–14 h), so the workflow cannot keep the demo warm. External
+pingers that fire on schedule fill that gap — with a hard budget cap:
 Render Free grants **750 instance-hours per month shared by ALL services in
 the workspace** (doclos-frontend, doclos-backend, konfequem-backend), and
 750 h ≈ one service awake 24/7. A ping every 30 min keeps a service awake
-for its 15-min idle timeout each time (~50% duty ≈ 360 h/month).
+for its 15-min idle timeout each time (~50% duty ≈ 360 h/month); an hourly
+ping keeps it awake ~15 min of every hour (~25% duty ≈ 180 h/month).
 
-Therefore: ping **the frontend only, every 30 minutes**.
+Therefore (decided 2026-12-09): ping the **frontend every 30 minutes** and
+the **backend hourly**.
 
 - Frontend pings make the page itself load instantly for ~half of the
   visits — the first thing a visitor sees.
-- Pinging the backend too, or shortening the interval to 15 min, blows the
-  budget (that is the full 720 h for one service before the other two get
-  anything). The backend stays on the GH workflow's pings (~2×/day keeps
-  Supabase from auto-pausing) and wakes on the visitor's first API call.
+- The backend pings target `/readyz` (public, the response carries no
+  secrets) so the visitor's first API call — registration, login, upload —
+  no longer waits out the ~77 s backend cold start (measured live
+  2026-12-02). Each hit also touches Postgres, doubling as the Supabase
+  auto-pause keep-alive that previously rode only on the GH workflow's
+  ~2 runs/day.
+- Budget: ~360 (frontend) + ~180 (backend) = ~540 h/month for the two
+  doclos services, leaving ~210 h for konfequem-backend. Pinging both
+  services every 30 min (~720 h) does not fit. Verify the real burn under
+  Render Billing → Monthly Included Usage and lengthen the backend job to
+  every 2 h if the meter approaches the cap.
 
-Setup (console.cron-job.org — free account, ~3 minutes):
+Setup (console.cron-job.org — free account, ~5 minutes):
 
 1. Register at https://console.cron-job.org.
-2. **Cronjobs → Create cronjob**:
+2. **Cronjobs → Create cronjob** — job 1:
    - Title: `doclos-frontend keep-alive`
    - URL: `https://doclos-frontend.onrender.com/login` — `/login` answers
      200 directly; `/` returns the middleware's 307 redirect, so it is a
      noisier target.
    - Schedule: **every 30 minutes** (preset).
    - Method `GET`, "Save responses" off.
-3. **Leave the request timeout at the default — the UI caps it at 30 s**
+3. Same for job 2:
+   - Title: `doclos-backend keep-alive`
+   - URL: `https://doclos-backend.onrender.com/readyz` — 200 with
+     `postgres`, `redis`, and `storage` all reporting `"ok"`.
+   - Schedule: **every 1 hour** (preset).
+   - Method `GET`, "Save responses" off.
+4. **Leave the request timeout at the default — the UI caps it at 30 s**
    (the REST API documents `requestTimeout` values up to 300, but the
    dashboard does not offer them). Consequence, accepted by design: with
-   30-min spacing every ping lands on a cold instance (the frontend
-   sleeps again 15 min after each wake), the ~50–80 s boot outlives the
+   30-min/hourly spacing every ping lands on a cold instance (each service
+   sleeps again 15 min after a wake), the ~50–80 s boot outlives the
    30 s timeout, and cron-job.org marks every run "Failed (timeout)".
    That red history is expected and harmless — each timed-out hit still
-   woke the service; the job is a heater, not a monitor.
-4. Failure notifications: keep **off** — with the 30 s cap every run
-   reads as a failure and would only spam. Real outage detection stays
+   woke the service; the jobs are heaters, not monitors.
+5. Failure notifications: keep **off** on both — with the 30 s cap every
+   run reads as a failure and would only spam. Real outage detection stays
    with the uptime workflow above (200 + page title, retried, failure
    email on the first break).
-5. Verify: Render's frontend stays awake for ~15 min after each ping
-   (~50% of visits load instantly); the cron-job.org history going red
-   every 30 min is the heater working, not an outage.
+6. Verify: each service stays awake for ~15 min after its ping; the
+   cron-job.org histories going red on every run are the heaters working,
+   not an outage. The real effect check is Render Billing → Monthly
+   Included Usage (~18 h/day combined for the two doclos services).
 
 The demo URL does not change; this only warms what is already deployed.
