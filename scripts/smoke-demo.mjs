@@ -189,6 +189,21 @@ async function main() {
     ok(`login (${label})`);
   }
 
+  // 5a. Forgot-password guard — an invalid reset token must be rejected with
+  // 401 before any mail logic runs, so this passes (and stays side-effect
+  // free) even with SMTP unset. The deterministic fake token can never match
+  // a real single-use reset token; it sends no email and touches no quota
+  // that a later step depends on (only 1 of the 10/min auth budget).
+  {
+    const response = await call('A', 'POST', `${API}/auth/reset-password`, {
+      json: { token: 'f'.repeat(64), password: 'smoke-test-password-123' },
+    });
+    if (response.status !== 401) {
+      boom('reset-password guard', `invalid token → ${response.status} (expected 401)`);
+    }
+    ok('reset-password guard', 'invalid token → 401');
+  }
+
   // 6. Isolated user account — the security point of the whole design.
   // 6a. User A creates a sample; 6b. user B must NOT see it.
   {

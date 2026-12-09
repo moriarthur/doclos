@@ -57,6 +57,11 @@ GLM_THINKING_EXTRACT=disabled
 TRUST_PROXY_HOPS=1
 # optional:
 # DEMO_RETENTION_DAYS=14
+# SMTP_HOST=smtp.gmail.com        # password-reset mail — omit all five to disable
+# SMTP_PORT=465
+# SMTP_USER=<gmail address>
+# SMTP_PASS=<16-char app password>
+# MAIL_FROM_NAME=Doclos
 ```
 
 Notes:
@@ -66,6 +71,35 @@ Notes:
   `DB_CA_CERT_PATH=certs/supabase-prod-ca-2021.crt` needs no secret file
   upload.
 - `APP_PORT` is unnecessary — `resolvePort()` reads `PORT` first.
+
+### 1.1 Password-reset email (SMTP — optional)
+
+The "forgot password" flow (`POST /api/v1/auth/forgot-password`) sends a
+single-use reset link by email when SMTP is configured. With `SMTP_USER` /
+`SMTP_PASS` unset the endpoint still answers 200 but no email is sent — the
+feature is simply off. To enable it, add five env vars to the backend
+service (Render dashboard → Environment):
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=<your Gmail address>
+SMTP_PASS=<16-char Google App Password>
+MAIL_FROM_NAME=Doclos
+```
+
+Getting the values (Google App Password):
+
+1. Google Account → **Security**.
+2. Enable **2-Step Verification** if not already on (an authenticator app is
+   the simplest second step).
+3. Back on Security → **App passwords** (only visible once 2-Step
+   Verification is on).
+4. Create a new app password named **"Mail"** — Google shows a 16-character
+   value once. That value is `SMTP_PASS`; the Gmail address is `SMTP_USER`
+   (it doubles as the sender address).
+
+Then redeploy/restart the backend service so the vars are picked up.
 
 ## 2. Render blueprint — frontend (Web Service)
 
