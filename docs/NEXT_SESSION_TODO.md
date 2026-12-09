@@ -220,11 +220,12 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
 
 ## Not verified (do not assume)
 
-- **Only the first, post-startup retention sweep run is verified**
-  (2026-11-10, purged 10 inactive accounts — see the deployed section
-  above). The recurring 24-hour interval and later cold-boot runs have
-  NOT been observed — do not claim the periodic sweep runs or succeeds
-  until one such run is recorded.
+- **Retention sweeps: boot-path verified, interval tick not.** Boot
+  sweeps are observed in production (2026-11-10 purge run; 2026-12-09
+  zero-purge runs on two consecutive deploys — see the checklist above).
+  The literal 24-hour `setInterval` tick has never fired on the free
+  tier — every deploy or GH ping cold-boot resets the timer — and cannot
+  be observed there by design; do not claim the 24h recurrence runs.
 - The earlier "full deployed smoke passed" note predates the smoke-script
   fix: its delete/reset assertions were unreliable, and before 2026-11-06 the
   smoke had never called `DELETE /account` — consistent with DD-3 surfacing
@@ -250,17 +251,17 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       real cold-start fix).
 - [ ] TODO-1 (deferred, not planned): no "forgot password" path on the
       login form — needs an email-sending infrastructure decision first.
-- [ ] Retention sweep observability (updated 2026-12-09): the ≥24 h-freeze
-      criterion is MOOT — measured reality is that GH pings land ~2×/day,
-      each cold-booting the backend and resetting the 24h `setInterval`,
-      so retention actually runs via the +60 s boot sweep on every wake.
-      The log-line format was confirmed locally (2026-12-02, throwaway DB
-      with `DEMO_RETENTION_DAYS=14`). Remaining: glance at the Render
-      backend logs for `Retention sweep: N eligible, M purged` lines —
-      they should exist from recent cold boots (the sweep-logging commit
-      `ad95848` is in the deployed build). If absent, Manual Deploy →
-      Deploy latest commit and look again ~60 s after boot. (First
-      post-startup purge run remains 2026-11-10, 10 accounts.)
+- [x] Retention sweep observability CONFIRMED (2026-12-09, user-provided
+      Render logs): both same-day deploys (merge `28fce7d`, docs
+      `24234b7`) booted clean — no port-scan timeout — and each emitted
+      `Retention sweep: 0 eligible, 0 purged (>14d)` exactly 60 s after
+      start (23:51:04 and 00:04:56 UTC). The ≥24 h-freeze criterion was
+      MOOT anyway (GH pings land ~2×/day, each cold-boot resetting the
+      24h `setInterval`; retention runs via the +60 s boot sweep on every
+      wake). The only thing never observed remains the literal 24h
+      interval tick — unreachable on the free tier by design. (First
+      post-startup PURGE run remains 2026-11-10, 10 accounts; today's
+      runs found nothing eligible.)
 - [x] DD-5 fixed (2026-11-28, `032e6a5`) — labeled `readJson()` helper in
       the smoke script.
 - [x] Custom domain: DECIDED (2026-11-29) — deferred, not planned; the
