@@ -11,10 +11,12 @@
   workflow's real jobs are outage detection (failure emails) and the
   Supabase keep-alive, and it fulfils both. Live cold starts: backend
   77.3 s; frontend 0.18 s warm right after a visit. Render Starter remains
-  deferred. A cheap optional mitigation was offered and not requested: an
-  external cron-job.org ping on the FRONTEND only every ~30 min
-  (~360 h/month, fits the 750 h budget with headroom, URL unchanged) would
-  make ~half of the visits load instantly.
+  deferred. The cheap mitigation was then requested and documented the
+  same day (docs/DEPLOYMENT_RENDER.md §5.1): an external cron-job.org ping
+  on the FRONTEND only every ~30 min (~360 h/month, fits the 750 h budget
+  with headroom, URL unchanged) makes ~half of the visits load instantly;
+  creating the job (console.cron-job.org signup + one entry) is the
+  user's click.
 - **Deploy gap: the 2026-11-29 17:19 UTC deploy of `d3e437f` FAILED**
   (build ok, Render "Port scan timeout"; user-provided log) — production
   still serves the previous deployment, functionally identical (the diff

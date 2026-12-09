@@ -145,3 +145,40 @@ service. A failing run sends GitHub's "first failure after success" email.
 Honest caveat: GitHub's scheduler delays scheduled runs by hours at times,
 so the keep-awake side effect is partial — the primary value is production
 monitoring, not reliably patching over the 15-minute idle spin-down.
+
+### 5.1 Keep-alive pinger (cron-job.org, frontend only)
+
+GitHub's delays were measured on 2026-12-09 at only ~2 scheduled runs/day
+(gaps of 6–14 h), so the workflow cannot keep the demo warm. An external
+pinger that fires on schedule fills that gap — with a hard budget cap:
+Render Free grants **750 instance-hours per month shared by ALL services in
+the workspace** (doclos-frontend, doclos-backend, konfequem-backend), and
+750 h ≈ one service awake 24/7. A ping every 30 min keeps a service awake
+for its 15-min idle timeout each time (~50% duty ≈ 360 h/month).
+
+Therefore: ping **the frontend only, every 30 minutes**.
+
+- Frontend pings make the page itself load instantly for ~half of the
+  visits — the first thing a visitor sees.
+- Pinging the backend too, or shortening the interval to 15 min, blows the
+  budget (that is the full 720 h for one service before the other two get
+  anything). The backend stays on the GH workflow's pings (~2×/day keeps
+  Supabase from auto-pausing) and wakes on the visitor's first API call.
+
+Setup (console.cron-job.org — free account, ~3 minutes):
+
+1. Register at https://console.cron-job.org.
+2. **Cronjobs → Create cronjob**:
+   - Title: `doclos-frontend keep-alive`
+   - URL: `https://doclos-frontend.onrender.com/login` — `/login` answers
+     200 directly; `/` returns the middleware's 307 redirect, so it is a
+     noisier target.
+   - Schedule: **every 30 minutes** (preset).
+   - Method `GET`, "Save responses" off.
+3. Leave failure notifications **off**, or expect occasional false alarms:
+   a deep cold start (~50–80 s) can outlive the request timeout, but the
+   hit itself wakes the service, so a "failed" ping still did its job.
+4. Verify: the job's execution history shows green entries every 30 min,
+   and Render's frontend stays awake for ~15 min after each ping.
+
+The demo URL does not change; this only warms what is already deployed.
