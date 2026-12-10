@@ -269,13 +269,36 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       `pnpm db:migrate` the same day — table + RLS live): the login form
       now has a "forgot password" path — env-gated SMTP mail (Gmail app
       password) with single-use reset tokens; with SMTP unset the endpoint
-      still answers 200 and no email is sent (feature off). Remaining:
-      the user adds the five `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/
-      `SMTP_PASS`/`MAIL_FROM_NAME` vars on Render (steps in
-      docs/DEPLOYMENT_RENDER.md §1.1), then the LOGGED-OUT live acceptance
-      — click "Forgot password?" without a session, open the emailed link
-      logged out, reset, log in (docs/FORGOT_PASSWORD_AUDIT.md note: this
-      is the path no pre-merge gate could cover — middleware FP-1).
+      still answers 200 and no email is sent (feature off).
+- [ ] **OPEN DIAGNOSIS (session ended 2026-12-10 mid-investigation): live
+      acceptance blocked — no reset email arrives.** Facts established:
+      (a) endpoint healthy — controller probe answered the generic 200 in
+      0.37 s (CSRF/validation/DB path all work); (b) retention sweep at the
+      21:59Z boot purged nothing (`0 eligible, 0 purged`), so "the sweep
+      ate the account" is dead; (c) the user registered a FRESH account
+      (logged in, uploaded a file), logged out, ran forgot-password →
+      generic 200, no email anywhere — "no account" is dead too; (d) the
+      user's log search for `MailService` returned ZERO lines — and since
+      a not-configured warn or cap warn comes from [MailService] when the
+      user row exists, "env vars not in process" is now UNLIKELY (unless
+      the search window/service was wrong); (e) the likely error surface
+      is under **[AuthService]** — the fire-and-forget catch logs
+      `Password reset email failed: …` there (`auth.service.ts:273`), NOT
+      under MailService — the first search missed it by construction.
+      Discriminating checks, in order: search backend logs for
+      `Password reset` and `forgot-password` (paste the POST line + the
+      following minute); check the SENDER Gmail's **Sent Mail** — sends via
+      app-password SMTP are saved there, so a copy present = Gmail accepted
+      the mail and the loss is Yandex-side delivery (delay/bunker), not our
+      code; if both clean → verify the five vars in doclos-backend
+      Environment and their save time vs the last deploy Live time.
+      Side note told to the user: re-registering the same email answering
+      "success" is the PD-A4 uniform duplicate response, by design — no
+      second account exists. Also pending: the cron-job.org backend job
+      fails instantly with "invalid URL" — the URL field carries a stray
+      trailing character (a `│` table-border picked up when copying); fix
+      in the cron-job.org dashboard: retype exactly
+      `https://doclos-backend.onrender.com/readyz`.
 - [x] Retention sweep observability CONFIRMED (2026-12-09, user-provided
       Render logs): both same-day deploys (merge `28fce7d`, docs
       `24234b7`) booted clean — no port-scan timeout — and each emitted
