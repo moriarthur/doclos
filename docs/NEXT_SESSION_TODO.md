@@ -295,16 +295,30 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       fire-and-forget design worked as specified: generic 200, error only
       in logs, no oracle. Cap accounting for the test address on
       2026-12-19: 2 of 3 daily attempts used (04:39, 04:48).
-      → **Pending DECISION (= the parked TODO-1 email-provider question,
-      now forced):** (a) cheap domain (~$10/yr) + Resend/Brevo over HTTP —
-      proper SPF/DKIM, works for arbitrary visitors, Render URL unchanged
-      (the domain is only the mail sender); (b) Brevo free tier with the
-      verified Gmail address as sender — $0 and arbitrary recipients, but
-      the From-domain mismatch (gmail.com sent from Brevo IPs) means high
-      spam-folder risk for recipients; (c) leave SMTP vars unset (feature
-      off, endpoint stays generic-200) and document the Render Free SMTP
-      limitation. Note: an HTTP-API transport in MailService is a code
-      change — audit-first, branch, tests.
+      → **DECIDED 2026-12-19 (the parked TODO-1 provider question is
+      closed): Brevo free tier with the verified Gmail address as sender.**
+      $0, arbitrary recipients; accepted trade-off: From=gmail.com sent
+      from Brevo IPs → elevated spam-folder risk for recipients.
+      **IMPLEMENTATION DEFERRED to the next session.** Design sketched
+      2026-12-19 (presented, not yet formally approved): one new env
+      `BREVO_API_KEY` — when set, MailService sends via
+      `POST https://api.brevo.com/v3/smtp/email` (api-key header, global
+      fetch, ~15 s timeout, zero new dependencies); unset → the current
+      nodemailer SMTP path stays as is (local dev unaffected).
+      sender.email = SMTP_USER (the Gmail verified in Brevo), display name
+      = MAIL_FROM_NAME; nothing removed from the Render env
+      (SMTP_PORT=587 becomes inert). Daily cap, de/en templates,
+      swallow-and-log under [MailService], fire-and-forget, generic-200 —
+      all unchanged; non-2xx from Brevo logs the same quiet way.
+      Tests: Brevo branch with a mocked fetch (config detection, request
+      body, swallowed error, cap gating) + existing SMTP tests untouched.
+      Branch `work/brevo-mail-transport`, tsc + Jest on a throwaway DB,
+      review (codex or lead), merge `--no-ff`; docs in `.env.example` +
+      docs/DEPLOYMENT_RENDER.md §1.1. USER HOMEWORK before the live test:
+      Brevo account → verify the Gmail sender (the code arrives at that
+      mailbox) → create the API key → set `BREVO_API_KEY` on Render.
+      Note: the daily cap for the 2026-12-19 test address has 1 attempt
+      left today; resets at UTC midnight.
       Also still pending: the cron-job.org backend job fails instantly with
       "invalid URL" — the URL field carries a stray trailing `│` character;
       fix in the cron-job.org dashboard: retype exactly
@@ -324,6 +338,13 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       the smoke script.
 - [x] Custom domain: DECIDED (2026-11-29) — deferred, not planned; the
       Render URL is pinned anyway (employer has it, 2026-12-09).
+- [ ] **Implement the Brevo mail transport (decided 2026-12-19, design
+      sketched — see the DIAGNOSIS CLOSED block above).** Steps: confirm
+      the short design → spec doc → plan → subagent execution → review →
+      merge `--no-ff` → deploy → LOGGED-OUT live acceptance of
+      forgot-password (email arrives → open link logged out → reset →
+      login; the path in docs/FORGOT_PASSWORD_AUDIT.md). Prerequisite: the
+      user's Brevo API key (`BREVO_API_KEY`) on Render.
 - [ ] Watch the pinger effect (a few days after the backend job goes
       live): Render Billing → Monthly Included Usage should show ~18 h/day
       combined for the two doclos services; if the shared 750 h are at
