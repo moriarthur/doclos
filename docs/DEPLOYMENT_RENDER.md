@@ -101,6 +101,45 @@ Getting the values (Google App Password):
 
 Then redeploy/restart the backend service so the vars are picked up.
 
+Production path (Render Free — Brevo HTTP API):
+
+The SMTP steps above do not work on Render Free: the 2026-12-19 diagnosis
+found that outbound SMTP connections are blocked there, so the mail attempt
+times out before reaching Gmail. Brevo's HTTP API is unaffected — email goes
+out as plain HTTPS. When `BREVO_API_KEY` is set alongside `SMTP_USER`, the
+reset email is sent via `POST https://api.brevo.com/v3/smtp/email` instead of
+SMTP (Brevo takes precedence); send failures are swallowed and only logged
+under `[MailService]`, and `POST /api/v1/auth/forgot-password` still answers
+its generic 200 either way.
+
+Getting the values (Brevo):
+
+1. Create a Brevo account (the free plan covers the demo volume).
+2. **Senders & IP** → add the Gmail address from `SMTP_USER` as a sender.
+   Brevo emails a confirmation code to that mailbox — enter it there to
+   complete verification. The address must be verified: it doubles as the
+   sender of the reset emails.
+3. **SMTP & API** → **API keys** → create a v3 API key (it is shown once).
+   That value is `BREVO_API_KEY`.
+
+Then add to the backend service env (Render dashboard → Environment) and
+redeploy/restart:
+
+```
+BREVO_API_KEY=<v3 API key>
+SMTP_USER=<the Gmail address verified in Brevo>
+MAIL_FROM_NAME=Doclos
+```
+
+Notes:
+- Keep the existing SMTP vars (`SMTP_HOST`, `SMTP_PORT`, `SMTP_PASS`) — they
+  stay set but become inert once `BREVO_API_KEY` is present. `SMTP_USER` is
+  the exception: it must remain the verified Gmail address, since Brevo uses
+  it as the sender.
+- Accepted trade-off: the mail now carries a `From:` on gmail.com but leaves
+  through Brevo's IPs, which raises the spam-folder risk compared to Gmail's
+  own SMTP servers — check the spam folder when testing the flow.
+
 ## 2. Render blueprint — frontend (Web Service)
 
 | Setting | Value |
