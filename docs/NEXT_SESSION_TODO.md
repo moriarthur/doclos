@@ -270,34 +270,44 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       now has a "forgot password" path — env-gated SMTP mail (Gmail app
       password) with single-use reset tokens; with SMTP unset the endpoint
       still answers 200 and no email is sent (feature off).
-- [ ] **OPEN DIAGNOSIS (session ended 2026-12-10 mid-investigation): live
-      acceptance blocked — no reset email arrives.** Facts established:
-      (a) endpoint healthy — controller probe answered the generic 200 in
-      0.37 s (CSRF/validation/DB path all work); (b) retention sweep at the
-      21:59Z boot purged nothing (`0 eligible, 0 purged`), so "the sweep
-      ate the account" is dead; (c) the user registered a FRESH account
-      (logged in, uploaded a file), logged out, ran forgot-password →
-      generic 200, no email anywhere — "no account" is dead too; (d) the
-      user's log search for `MailService` returned ZERO lines — and since
-      a not-configured warn or cap warn comes from [MailService] when the
-      user row exists, "env vars not in process" is now UNLIKELY (unless
-      the search window/service was wrong); (e) the likely error surface
-      is under **[AuthService]** — the fire-and-forget catch logs
-      `Password reset email failed: …` there (`auth.service.ts:273`), NOT
-      under MailService — the first search missed it by construction.
-      Discriminating checks, in order: search backend logs for
-      `Password reset` and `forgot-password` (paste the POST line + the
-      following minute); check the SENDER Gmail's **Sent Mail** — sends via
-      app-password SMTP are saved there, so a copy present = Gmail accepted
-      the mail and the loss is Yandex-side delivery (delay/bunker), not our
-      code; if both clean → verify the five vars in doclos-backend
-      Environment and their save time vs the last deploy Live time.
-      Side note told to the user: re-registering the same email answering
-      "success" is the PD-A4 uniform duplicate response, by design — no
-      second account exists. Also pending: the cron-job.org backend job
-      fails instantly with "invalid URL" — the URL field carries a stray
-      trailing character (a `│` table-border picked up when copying); fix
-      in the cron-job.org dashboard: retype exactly
+- [x] **DIAGNOSIS CLOSED 2026-12-19: the reset email never leaves Render —
+      outbound SMTP from the Render Free container is blocked; the app code
+      is healthy end to end.** Evidence: fresh boot 04:39 UTC; POST
+      04:39:49 → generic 200 in 207 ms (CSRF/validation/DB fine, account
+      found, token row written, fire-and-forget send started); exactly
+      +120 s later `ERROR [MailService] Password reset email to
+      nonkccc1@yandex.ru failed: Connection timeout`. SMTP_HOST verified
+      `smtp.gmail.com` in the dashboard; SMTP_PORT flipped 465 → 587,
+      redeploy, POST 04:48:08 → byte-identical `Connection timeout` at
+      04:50:08 (+120 s again). Gmail itself is up (both ports reachable
+      from the user's own machine). Silent TCP drops on BOTH standard
+      submission ports with a verified host = network-level egress filter,
+      not code or config — and it rules out ANY SMTP relay on Render Free;
+      only an HTTP-API mail provider can deliver. Also resolved: (a) the
+      send-failure log comes from **[MailService]** (`mail.service.ts:95`
+      — the service swallows its own send errors), NOT under [AuthService];
+      the [AuthService] fire-and-forget catch is for unexpected rejections
+      only, so the 2026-12-10 "search under [AuthService]" lead was a
+      misread; (b) SUCCESS logs nothing, so "zero MailService lines" was
+      branch-ambiguous (success vs unknown email vs not-configured) until
+      the +120 s window was actually watched; (c) the "check Gmail Sent
+      Mail" branch is moot — Gmail never accepted a connection. The
+      fire-and-forget design worked as specified: generic 200, error only
+      in logs, no oracle. Cap accounting for the test address on
+      2026-12-19: 2 of 3 daily attempts used (04:39, 04:48).
+      → **Pending DECISION (= the parked TODO-1 email-provider question,
+      now forced):** (a) cheap domain (~$10/yr) + Resend/Brevo over HTTP —
+      proper SPF/DKIM, works for arbitrary visitors, Render URL unchanged
+      (the domain is only the mail sender); (b) Brevo free tier with the
+      verified Gmail address as sender — $0 and arbitrary recipients, but
+      the From-domain mismatch (gmail.com sent from Brevo IPs) means high
+      spam-folder risk for recipients; (c) leave SMTP vars unset (feature
+      off, endpoint stays generic-200) and document the Render Free SMTP
+      limitation. Note: an HTTP-API transport in MailService is a code
+      change — audit-first, branch, tests.
+      Also still pending: the cron-job.org backend job fails instantly with
+      "invalid URL" — the URL field carries a stray trailing `│` character;
+      fix in the cron-job.org dashboard: retype exactly
       `https://doclos-backend.onrender.com/readyz`.
 - [x] Retention sweep observability CONFIRMED (2026-12-09, user-provided
       Render logs): both same-day deploys (merge `28fce7d`, docs
