@@ -352,14 +352,12 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       (CLAUDE.md item 6, `4b87b2c`): the external-auditor review step is
       dropped** — reviews run in-session (fresh reviewer per task + final
       whole-branch review), user decides when to merge.
-- [ ] **LOGGED-OUT live acceptance of forgot-password via Brevo** (the one
-      remaining step of the wave): email arrives → open the link logged out →
-      reset → login (path in docs/FORGOT_PASSWORD_AUDIT.md).
-      **USER HOMEWORK first:** Brevo account → verify the Gmail sender
-      (confirmation code arrives at that mailbox) → create the v3 API key →
-      set `BREVO_API_KEY` on Render → restart/redeploy the backend. Until then
-      the endpoint stays generic-200 with no email (the SMTP path is inert on
-      Render anyway); the 3/day/recipient cap is fresh each UTC day.
+- [x] **LOGGED-OUT live acceptance CONFIRMED (2026-12-20, user-verified):** the
+      user completed the Brevo homework (Gmail sender verified, `BREVO_API_KEY`
+      set on Render) and walked the full path — forgot-password → reset email
+      arrived → link opened logged out → new password set → login OK. The
+      forgot-password mail wave is fully closed: implemented, merged
+      (`fb1ffa1`), deployed, and live-accepted the same day.
 - [ ] Watch the pinger effect (a few days after the backend job goes
       live): Render Billing → Monthly Included Usage should show ~18 h/day
       combined for the two doclos services; if the shared 750 h are at
