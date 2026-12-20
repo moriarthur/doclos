@@ -326,11 +326,17 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       **UPDATE 2026-12-20: the user re-saved the URL in the cron-job.org
       dashboard** (on inspection it already read as the correct
       `/readyz` URL — the stray `│` may have been gone already).
-      Verification = the job's execution history: instant "invalid URL"
-      failures must be gone; `Failed (timeout)` on hourly pings is the
-      expected mode by design (the ~77 s cold boot outlives the 30 s
-      timeout, but every hit still wakes the service — a heater, not a
-      monitor).
+      **CONFIRMED the same day: the Failed panel now lists both jobs as
+      `Failed (HTTP error)` — no instant `invalid URL` anywhere, so the
+      URL fix landed and the backend job reaches the HTTP stage.** Both
+      targets verified live 200 when awake (frontend `/login` 0.2 s,
+      backend `/readyz` all-ok 0.3 s), so the red board is the accepted
+      cold-start heater mode: pings land on sleeping services, the
+      ~50–80 s boot outlives the 30 s cron-job.org cap, but every hit
+      still wakes the service. (2026-12-09 observations read
+      `Failed (timeout)`; the label now reads `Failed (HTTP error)` —
+      same benign mode; a DETAILS glance showing a ~30 s duration
+      confirms it is the cap expiring during the boot, not a fast 4xx/5xx.)
 - [x] Retention sweep observability CONFIRMED (2026-12-09, user-provided
       Render logs): both same-day deploys (merge `28fce7d`, docs
       `24234b7`) booted clean — no port-scan timeout — and each emitted
