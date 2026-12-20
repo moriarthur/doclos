@@ -338,13 +338,28 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       the smoke script.
 - [x] Custom domain: DECIDED (2026-11-29) — deferred, not planned; the
       Render URL is pinned anyway (employer has it, 2026-12-09).
-- [ ] **Implement the Brevo mail transport (decided 2026-12-19, design
-      sketched — see the DIAGNOSIS CLOSED block above).** Steps: confirm
-      the short design → spec doc → plan → subagent execution → review →
-      merge `--no-ff` → deploy → LOGGED-OUT live acceptance of
-      forgot-password (email arrives → open link logged out → reset →
-      login; the path in docs/FORGOT_PASSWORD_AUDIT.md). Prerequisite: the
-      user's Brevo API key (`BREVO_API_KEY`) on Render.
+- [x] **Brevo mail transport IMPLEMENTED + MERGED (2026-12-20, main `fb1ffa1`,
+      merge of `work/brevo-mail-transport` — branch deleted).** Spec
+      `docs/superpowers/specs/2026-12-19-brevo-mail-transport-design.md`, plan
+      `docs/superpowers/plans/2026-12-19-brevo-mail-transport.md`; commit
+      `d591904` (feat + 9 unit tests with a mocked fetch; full suite
+      **31 suites / 268 tests, 0 failures** on throwaway DB `doclos_brevo_test`,
+      tsc + eslint green) and `96b058a` (docs: `.env.example` key +
+      `docs/DEPLOYMENT_RENDER.md` §1.1 production path). All three review seats
+      clean — task reviews ×2 and the whole-branch final review (verdict
+      "Ready to merge: Yes"); 5 minors parked with rulings (session ledger,
+      workspace deleted at close). **Same day the merge discipline changed
+      (CLAUDE.md item 6, `4b87b2c`): the external-auditor review step is
+      dropped** — reviews run in-session (fresh reviewer per task + final
+      whole-branch review), user decides when to merge.
+- [ ] **LOGGED-OUT live acceptance of forgot-password via Brevo** (the one
+      remaining step of the wave): email arrives → open the link logged out →
+      reset → login (path in docs/FORGOT_PASSWORD_AUDIT.md).
+      **USER HOMEWORK first:** Brevo account → verify the Gmail sender
+      (confirmation code arrives at that mailbox) → create the v3 API key →
+      set `BREVO_API_KEY` on Render → restart/redeploy the backend. Until then
+      the endpoint stays generic-200 with no email (the SMTP path is inert on
+      Render anyway); the 3/day/recipient cap is fresh each UTC day.
 - [ ] Watch the pinger effect (a few days after the backend job goes
       live): Render Billing → Monthly Included Usage should show ~18 h/day
       combined for the two doclos services; if the shared 750 h are at
