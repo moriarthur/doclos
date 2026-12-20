@@ -323,6 +323,14 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       "invalid URL" — the URL field carries a stray trailing `│` character;
       fix in the cron-job.org dashboard: retype exactly
       `https://doclos-backend.onrender.com/readyz`.
+      **UPDATE 2026-12-20: the user re-saved the URL in the cron-job.org
+      dashboard** (on inspection it already read as the correct
+      `/readyz` URL — the stray `│` may have been gone already).
+      Verification = the job's execution history: instant "invalid URL"
+      failures must be gone; `Failed (timeout)` on hourly pings is the
+      expected mode by design (the ~77 s cold boot outlives the 30 s
+      timeout, but every hit still wakes the service — a heater, not a
+      monitor).
 - [x] Retention sweep observability CONFIRMED (2026-12-09, user-provided
       Render logs): both same-day deploys (merge `28fce7d`, docs
       `24234b7`) booted clean — no port-scan timeout — and each emitted
@@ -357,7 +365,10 @@ On `fix/rls-2-clean-db-rls` (6f35c21, pre-merge):
       set on Render) and walked the full path — forgot-password → reset email
       arrived → link opened logged out → new password set → login OK. The
       forgot-password mail wave is fully closed: implemented, merged
-      (`fb1ffa1`), deployed, and live-accepted the same day.
+      (`fb1ffa1`), deployed, and live-accepted the same day. Deliverability
+      outcome: the email landed in Gmail's **Promotions** category, NOT spam —
+      the accepted trade-off (gmail.com From via Brevo IPs → spam-folder risk)
+      did not materialize for this recipient.
 - [ ] Watch the pinger effect (a few days after the backend job goes
       live): Render Billing → Monthly Included Usage should show ~18 h/day
       combined for the two doclos services; if the shared 750 h are at
