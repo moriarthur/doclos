@@ -2,7 +2,7 @@
 
 > Project: Document automation SaaS for small businesses and German Mittelstand
 > Status: **Backend + Frontend MVP complete; public demo live on Render** (free tier: ~1 min cold start after idle is expected; per-user sample flow — no shared account, cookie sessions + CSRF + rotation, quotas, /readyz)
-> Last Updated: 2026-12-09
+> Last Updated: 2026-12-20
 
 ---
 
@@ -267,8 +267,10 @@ When working on Doclos:
    `docs/archive/AUDIT.md` (historical — the 2026-09 audit is closed). Non-trivial
    changes go on a branch; **one finding = one commit** referencing its ID
    (`P0-1`, `H-3`, `U-4`, …); `pnpm exec tsc --noEmit` green after each commit; backend
-   must still boot. **codex is the auditor** — before merging, the user runs a codex
-   review over the branch diff and all blockers are closed pre-merge; then merge
+   must still boot. **Reviews run in-session** (since 2026-12-20, external auditor
+   dropped from the discipline): every task is reviewed by a fresh reviewer subagent
+   (spec + quality) and the whole branch gets a final review before merge — all
+   blockers are closed pre-merge; the user decides when to merge. Then merge
    `--no-ff` and push. New findings get a fresh checklist document instead of
    being fixed drive-by.
 
