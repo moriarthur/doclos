@@ -16,6 +16,11 @@ describe('MailService', () => {
   const RESET_URL = 'https://f/reset-password?token=x';
 
   let sendMail: jest.Mock;
+  let fetchMock: jest.Mock;
+  // The environment's jest copy lacks stubGlobal/unstubGlobals, so the fetch
+  // stub is swapped (and restored) directly on the global — same contract.
+  const globalFetchRef = globalThis as { fetch?: unknown };
+  let prevFetch: unknown;
   let redis: {
     incr: jest.Mock;
     pexpire: jest.Mock;
@@ -44,7 +49,14 @@ describe('MailService', () => {
   };
 
   beforeAll(() => {
-    for (const name of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM_NAME']) {
+    for (const name of [
+      'SMTP_HOST',
+      'SMTP_PORT',
+      'SMTP_USER',
+      'SMTP_PASS',
+      'MAIL_FROM_NAME',
+      'BREVO_API_KEY',
+    ]) {
       prevEnv[name] = process.env[name];
       delete process.env[name];
     }
@@ -66,12 +78,18 @@ describe('MailService', () => {
     };
     logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
+    delete process.env.BREVO_API_KEY;
+
     sendMail = jest.fn(async () => undefined);
+    fetchMock = jest.fn();
+    prevFetch = globalFetchRef.fetch;
+    globalFetchRef.fetch = fetchMock;
     mockedCreateTransport.mockClear();
     mockedCreateTransport.mockImplementation(() => ({ sendMail }) as unknown as Transporter);
   });
 
   afterEach(() => {
+    globalFetchRef.fetch = prevFetch;
     jest.useRealTimers();
   });
 
@@ -160,5 +178,125 @@ describe('MailService', () => {
       capKey(EMAIL),
       DAY_MS,
     );
+  });
+
+  it('uses Brevo when BREVO_API_KEY is set, without touching SMTP', async () => {
+    setEnv();
+    process.env.BREVO_API_KEY = 'brevo-key';
+    fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => '' });
+    const service = makeService();
+
+    await expect(service.sendPasswordResetEmail(EMAIL, RESET_URL, 'de')).resolves.toBeUndefined();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mockedCreateTransport).not.toHaveBeenCalled();
+  });
+
+  it('isConfigured() is true with BREVO_API_KEY + SMTP_USER alone (SMTP_PASS unset)', () => {
+    setEnv({ SMTP_PASS: '' });
+    process.env.BREVO_API_KEY = 'brevo-key';
+
+    expect(makeService().isConfigured()).toBe(true);
+  });
+
+  it('posts the exact Brevo request body', async () => {
+    setEnv();
+    process.env.BREVO_API_KEY = 'brevo-key';
+    fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => '' });
+
+    await makeService().sendPasswordResetEmail(EMAIL, RESET_URL, 'de');
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({ 'api-key': 'brevo-key', 'content-type': 'application/json' });
+    const body = JSON.parse(init.body as string) as {
+      sender: { email: string; name: string };
+      to: { email: string }[];
+      subject: string;
+      htmlContent: string;
+    };
+    expect(body.sender).toEqual({ email: 'user', name: 'Doclos' });
+    expect(body.to).toEqual([{ email: EMAIL }]);
+    expect(body.subject).toBe('Doclos — Passwort zurücksetzen');
+    expect(body.htmlContent).toContain(RESET_URL);
+  });
+
+  it('skips with a warning when BREVO_API_KEY is set without SMTP_USER', async () => {
+    delete process.env.SMTP_USER;
+    process.env.BREVO_API_KEY = 'brevo-key';
+    const service = makeService();
+
+    await expect(service.sendPasswordResetEmail(EMAIL, RESET_URL, 'en')).resolves.toBeUndefined();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockedCreateTransport).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(store.size).toBe(0); // cap never consumed
+  });
+
+  it('logs and swallows a Brevo non-2xx response without falling back to SMTP', async () => {
+    setEnv();
+    process.env.BREVO_API_KEY = 'brevo-key';
+    fetchMock.mockResolvedValue({ ok: false, status: 401, text: async () => '{"code":"unauthorized"}' });
+    const service = makeService();
+
+    await expect(service.sendPasswordResetEmail(EMAIL, RESET_URL, 'de')).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(String(logger.error.mock.calls[0][0])).toContain('401');
+    expect(mockedCreateTransport).not.toHaveBeenCalled();
+  });
+
+  it('logs and swallows a fetch network error', async () => {
+    setEnv();
+    process.env.BREVO_API_KEY = 'brevo-key';
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+    const service = makeService();
+
+    await expect(service.sendPasswordResetEmail(EMAIL, RESET_URL, 'en')).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(String(logger.error.mock.calls[0][0])).toContain('ECONNREFUSED');
+  });
+
+  it('enforces the per-email daily cap on the Brevo branch', async () => {
+    setEnv();
+    process.env.BREVO_API_KEY = 'brevo-key';
+    store.set(capKey(EMAIL), 3); // next attempt is over the cap
+    const service = makeService();
+
+    await expect(service.sendPasswordResetEmail(EMAIL, RESET_URL, 'de')).resolves.toBeUndefined();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1); // the cap warning
+  });
+
+  it('maps the 15 s Brevo timeout to a clear logged error', async () => {
+    setEnv();
+    process.env.BREVO_API_KEY = 'brevo-key';
+    fetchMock.mockImplementation(
+      (_url: string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('The operation was aborted')));
+        }),
+    );
+    const service = makeService();
+
+    const promise = service.sendPasswordResetEmail(EMAIL, RESET_URL, 'en');
+    await jest.advanceTimersByTimeAsync(15_000);
+    await expect(promise).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(String(logger.error.mock.calls[0][0])).toContain('timed out');
+  });
+
+  it('uses SMTP without calling fetch when BREVO_API_KEY is unset', async () => {
+    setEnv();
+
+    await makeService().sendPasswordResetEmail(EMAIL, RESET_URL, 'de');
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
