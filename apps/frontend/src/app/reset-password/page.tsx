@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent } from '@/components/ui/Card';
+import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -44,7 +45,9 @@ function ResetPasswordForm() {
     watch,
   } = useForm<ResetPasswordFormData>({
     resolver: zodResolver(createResetPasswordSchema(tValidation)),
-    mode: 'onBlur',
+    // Validation feedback only after the first submit attempt; afterwards
+    // fields re-validate as the user types (react-hook-form default).
+    mode: 'onSubmit',
   });
 
   const password = watch('password');
@@ -86,9 +89,12 @@ function ResetPasswordForm() {
         {/* Reset Password Card */}
         <Card>
           <CardContent className="p-8">
-            <h2 className="font-serif text-2xl font-semibold mb-8">
-              {t('title')}
-            </h2>
+            <div className="flex items-center justify-between mb-8">
+              <h2 className="font-serif text-2xl font-semibold">
+                {t('title')}
+              </h2>
+              <LocaleSwitcher />
+            </div>
 
             {/* Missing token or rejected token (401) */}
             {(!token || invalidToken) && (

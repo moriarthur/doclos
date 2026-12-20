@@ -6,6 +6,7 @@ import { authApi } from '@/lib/api-client';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent } from '@/components/ui/Card';
+import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -33,7 +34,9 @@ export default function ForgotPasswordPage() {
     formState: { errors, isSubmitting },
   } = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(createForgotPasswordSchema(tValidation)),
-    mode: 'onBlur',
+    // Validation feedback only after the first submit attempt; afterwards
+    // fields re-validate as the user types (react-hook-form default).
+    mode: 'onSubmit',
   });
 
   const onSubmit = async (data: ForgotPasswordFormData) => {
@@ -64,9 +67,12 @@ export default function ForgotPasswordPage() {
         {/* Forgot Password Card */}
         <Card>
           <CardContent className="p-8">
-            <h2 className="font-serif text-2xl font-semibold mb-3">
-              {t('title')}
-            </h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-serif text-2xl font-semibold">
+                {t('title')}
+              </h2>
+              <LocaleSwitcher />
+            </div>
             <p className="text-sm text-muted-foreground mb-8">
               {t('subtitle')}
             </p>

@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent } from '@/components/ui/Card';
+import { LocaleSwitcher } from '@/components/LocaleSwitcher';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -42,7 +43,9 @@ function LoginForm() {
     watch,
   } = useForm<LoginFormData>({
     resolver: zodResolver(createLoginSchema(tValidation)),
-    mode: 'onBlur',
+    // Validation feedback only after the first submit attempt; afterwards
+    // fields re-validate as the user types (react-hook-form default).
+    mode: 'onSubmit',
   });
 
   const password = watch('password');
@@ -89,9 +92,12 @@ function LoginForm() {
         {/* Login Card */}
         <Card>
           <CardContent className="p-8">
-            <h2 className="font-serif text-2xl font-semibold mb-8">
-              {t('welcome')}
-            </h2>
+            <div className="flex items-center justify-between mb-8">
+              <h2 className="font-serif text-2xl font-semibold">
+                {t('welcome')}
+              </h2>
+              <LocaleSwitcher />
+            </div>
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
               {/* Email */}
