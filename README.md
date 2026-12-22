@@ -21,6 +21,8 @@
 
 > The services run on Render's free tier and sleep when idle — the **first load can take up to a minute** while the instance wakes. Requests after that are fast.
 
+![Doclos product demo — upload to validated invoice](docs/screenshots/demo.gif)
+
 ## What it does
 
 Doclos is a SaaS platform that automates business document processing for small businesses. Upload a PDF invoice, contract, offer, or delivery note — the AI pipeline extracts key data (dates, amounts, parties, line items) and stores it in a structured, searchable format.
